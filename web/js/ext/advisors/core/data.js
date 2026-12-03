@@ -235,7 +235,7 @@ export function buildData(app) {
       if (v.faith_tradition != null) v.faith_tradition = tradName.get(v.faith_tradition) || v.faith_tradition;
       return { key: v.geoid, name: shortCounty(v.name), full: v.name, sub: v.state, level: "counties", ref: i, v };
     });
-    // counties.json rows follow world.json counties; map by geoid anyway in case they ever diverge.
+    // counties.json rows follow terrain-grid.json counties; map by geoid anyway in case they ever diverge.
     const worldIdx = new Map((w.raw.counties || []).map((c, k) => [c.geoid, k]));
     for (const row of countyRows) row.ref = worldIdx.get(row.key) ?? row.ref;
     const rowByWorld = new Map(countyRows.map((r) => [r.ref, r]));

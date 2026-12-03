@@ -85,7 +85,7 @@ def dataset():
         "_world": {"data": {"counties": ["01001", "01003"], "county_samples": [[0] * 7, [0] * 7, [], [1] * 7, [1] * 7, []]}},
         "acs_5yr": {"data": {"geos": {"0500000US01001": {"B01003_001": 1000.0}, "0500000US01003": {"B01003_001": 2000.0}}}},
     }
-    return {"world.json": world, "cities.json": cities, "states.json": states, "nation.json": nation,
+    return {"terrain-grid.json": world, "cities.json": cities, "states.json": states, "nation.json": nation,
             "lenses.json": lenses, "sources.json": sources, "resources.json": resources, "counties.json": counties}, interim
 
 
@@ -141,7 +141,7 @@ class CheckTest(unittest.TestCase):
 
     def test_v1_world_fails(self):
         web, interim = dataset()
-        del web["world.json"]["version"]
+        del web["terrain-grid.json"]["version"]
         rep = self.run_check(web, interim)
         self.assertTrue(any("version" in m for m in self.levels(rep, "FAIL")))
 
@@ -149,9 +149,9 @@ class CheckTest(unittest.TestCase):
         cases = {
             "lens value on water": lambda w: w["lenses.json"]["lenses"][0]["values"].__setitem__(2, 5.0),
             "lens wrong length": lambda w: w["lenses.json"]["lenses"][0]["values"].pop(),
-            "owner out of range": lambda w: w["world.json"]["owner"].__setitem__(0, 7),
-            "relief on water": lambda w: w["world.json"]["relief"].__setitem__(2, 2),
-            "pct over 100": lambda w: w["world.json"]["pct"]["crop"].__setitem__(0, 90),
+            "owner out of range": lambda w: w["terrain-grid.json"]["owner"].__setitem__(0, 7),
+            "relief on water": lambda w: w["terrain-grid.json"]["relief"].__setitem__(2, 2),
+            "pct over 100": lambda w: w["terrain-grid.json"]["pct"]["crop"].__setitem__(0, 90),
             "cities unsorted": lambda w: w["cities.json"].reverse(),
             "duplicate city id": lambda w: w["cities.json"][1].__setitem__("id", "10000"),
             "bad yield key": lambda w: w["cities.json"][0].__setitem__("yields", {"food": 1}),
@@ -161,7 +161,7 @@ class CheckTest(unittest.TestCase):
             "sources without sha": lambda w: w["sources.json"][0]["files"][0].pop("sha256"),
             "rank too big": lambda w: w["states.json"][0]["ranks"].__setitem__("food", 9),
             "string population": lambda w: w["nation.json"]["nation"].__setitem__("population", "1000"),
-            "water above sea level": lambda w: w["world.json"]["elev"].__setitem__(2, 500),
+            "water above sea level": lambda w: w["terrain-grid.json"]["elev"].__setitem__(2, 500),
             "state missing econ fields": lambda w: [w["states.json"][0].pop(k) for k in ("gdp", "median_income", "unemployment")],
             "ranks missing yield keys": lambda w: w["states.json"][0].__setitem__("ranks", {"food": 1}),
             "ranks not a permutation": lambda w: w["states.json"][1]["ranks"].__setitem__("food", 1),
@@ -175,8 +175,8 @@ class CheckTest(unittest.TestCase):
             "city in unknown state": lambda w: w["cities.json"][0].__setitem__("states", ["ZZ"]),
             "metro not a bool": lambda w: w["cities.json"][0].__setitem__("metro", "yes"),
             "capital not a bool": lambda w: w["cities.json"][1].__setitem__("capital", 0),
-            "river rank not int": lambda w: w["world.json"]["rivers"][0].__setitem__("rank", "x"),
-            "pct on non-US cell": lambda w: w["world.json"]["pct"]["forest"].__setitem__(5, 30),
+            "river rank not int": lambda w: w["terrain-grid.json"]["rivers"][0].__setitem__("rank", "x"),
+            "pct on non-US cell": lambda w: w["terrain-grid.json"]["pct"]["forest"].__setitem__(5, 30),
             "growth over 25%": lambda w: w["cities.json"][0].__setitem__("growth", 0.4),
             "growth as percent": lambda w: w["states.json"][0].__setitem__("growth", 3.1),
             "growth_years reversed": lambda w: w["cities.json"][0].__setitem__("growth_years", [2025, 2021]),
@@ -254,7 +254,7 @@ class CheckTest(unittest.TestCase):
         web["cities.json"][1]["cell"] = 0  # shares Big's cell
         web["cities.json"][1]["footprint"] = [0, 3, 4]
         web["lenses.json"]["lenses"][0]["values"][0] *= 3  # breaks conservation
-        web["world.json"]["rivers"].append({"name": "Lost", "rank": 5, "pts": [-500.0, -500.0, -400.0, -450.0]})
+        web["terrain-grid.json"]["rivers"].append({"name": "Lost", "rank": 5, "pts": [-500.0, -500.0, -400.0, -450.0]})
         web["cities.json"][0]["yields"] = {**YIELDS, "food": 0}
         web["cities.json"][0]["ranks"] = {**web["cities.json"][0]["ranks"], "food": 2}
         web["cities.json"][1]["ranks"] = {**web["cities.json"][1]["ranks"], "food": 1}
@@ -283,7 +283,7 @@ class CheckTest(unittest.TestCase):
 
     def _add_unsampled_county(self, web, interim, pop):
         interim["_world"]["data"]["counties"].append("01005")
-        web["world.json"]["counties"].append({"geoid": "01005", "name": "C County"})
+        web["terrain-grid.json"]["counties"].append({"geoid": "01005", "name": "C County"})
         interim["acs_5yr"]["data"]["geos"]["0500000US01005"] = {"B01003_001": pop}
 
     def test_unsampled_county_placed_is_noted(self):

@@ -85,7 +85,7 @@ const industryLabel = (nation, k, gdp = false) => {
 };
 const industryIcon = (k) => (hasIcon(`i-${k}`) ? `i-${k}` : k === "government" && hasIcon("i-public_admin") ? "i-public_admin" : null);
 
-// Areas the leaderboards rank: states (index into states.json = world.json states) and metro areas.
+// Areas the leaderboards rank: states (index into states.json = terrain-grid.json states) and metro areas.
 function areas(states, cities) {
   const st = (Array.isArray(states) ? states : [])
     .map((o, i) => (o ? { kind: "state", ref: i, name: o.name || o.abbr || "?", sub: o.abbr || "", o } : null))

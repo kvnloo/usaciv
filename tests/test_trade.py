@@ -121,7 +121,7 @@ class CheckTest(unittest.TestCase):
     def run_check(self, doc):
         with tempfile.TemporaryDirectory() as tmp:
             web = Path(tmp)
-            (web / "world.json").write_text(json.dumps({"grid": GRID.to_dict(), "owner": [0] * GRID.size}))
+            (web / "terrain-grid.json").write_text(json.dumps({"grid": GRID.to_dict(), "owner": [0] * GRID.size}))
             if doc is not None:
                 (web / "trade.json").write_text(json.dumps(doc))
             return {lv for lv, _ in trade.check(web)}

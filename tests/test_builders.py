@@ -107,7 +107,7 @@ class PlanningTest(unittest.TestCase):
     def test_output_paths(self):
         self.assertEqual(cli.output_path("_world"), self.root / "interim" / "_world.json")
         self.assertEqual(cli.output_path("acs_5yr"), self.root / "interim" / "acs_5yr.json")
-        self.assertEqual(cli.output_path("world.json"), self.root / "web" / "world.json")
+        self.assertEqual(cli.output_path("terrain-grid.json"), self.root / "web" / "terrain-grid.json")
 
     def test_helper_files(self):
         self.assertEqual(cli.helper_files(self.code / "a.py"), {self.code / "a.py", self.code / "helper.py"})
@@ -118,6 +118,9 @@ class PlanningTest(unittest.TestCase):
         for f in self.code.iterdir():
             os.utime(f, (time.time() - 200, time.time() - 200))
         self.assertEqual(self._build(), ["a", "b", "c", "cat"])
+        # Fast consecutive writes can share an mtime; model an unambiguously fresh chain.
+        for age, out in enumerate(("_a", "a.json", "_b", "c.json"), start=-20):
+            self._touch(cli.output_path(out), age)
         self.assertEqual(self._build(), ["cat"], "up to date; RUN_LAST always runs")
         self.assertEqual(self._build(force=True), ["a", "b", "c", "cat"])
 

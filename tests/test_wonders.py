@@ -131,7 +131,7 @@ class WondersCheckTest(unittest.TestCase):
     def run_check(self, doc):
         web, _ = dataset()
         with tempfile.TemporaryDirectory() as tmp:
-            for name in ("world.json", "cities.json"):
+            for name in ("terrain-grid.json", "cities.json"):
                 (Path(tmp) / name).write_text(json.dumps(web[name]))
             if doc is not None:
                 (Path(tmp) / "wonders.json").write_text(json.dumps(doc))

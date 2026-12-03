@@ -146,10 +146,12 @@ uv run python -m pipeline check                       # validate web/data + data
 uv run python -m pipeline all [--offline]             # fetch + process + build + check
 uv run python -m pipeline serve [--port 8765]         # serve web/
 uv run python -m pipeline package                     # usaciv.zip: the site to upload, with the source inside
-uv run python -m unittest discover -s tests           # tests
+uv run --with pytest python -m pytest -q               # tests
 ```
 
 `--offline` never touches the network: it uses the newest complete cached release of each source.
+
+The shared export is documented in [World File v1](docs/WORLD_FILE.md).
 
 ### Adding a data source
 

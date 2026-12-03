@@ -601,7 +601,7 @@ def check(web_dir) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     bad = []
     d = json.loads(path.read_text())
-    world = _load(web_dir, "world.json") or {}
+    world = _load(web_dir, "terrain-grid.json") or {}
     cities = _load(web_dir, "cities.json") or []
     g = world.get("grid") or {}
     n_cells = (g.get("cols") or 0) * (g.get("rows") or 0)
@@ -640,7 +640,7 @@ def check(web_dir) -> list[tuple[str, str]]:
         if not cell_ok(i.get("cell")) or not _is_num(i.get("x")) or not _is_num(i.get("y")):
             bad.append(f"{tag}: bad cell/x/y")
         if i.get("county") is not None and counties and i["county"] not in counties:
-            bad.append(f"{tag}: county {i['county']} not in world.json")
+            bad.append(f"{tag}: county {i['county']} not in terrain-grid.json")
         if i.get("cbsa") is not None and city_ids and i["cbsa"] not in city_ids:
             bad.append(f"{tag}: cbsa {i['cbsa']} not in cities.json")
     for r in d.get("ranges") or []:
@@ -663,7 +663,7 @@ def check(web_dir) -> list[tuple[str, str]]:
                 bad.append(f"state {abbr}: pct_gdp must be a 0..1 share")
             for c in s.get("top_counties") or []:
                 if c.get("county") is not None and counties and c["county"] not in counties:
-                    bad.append(f"state {abbr}: top county {c['county']} not in world.json")
+                    bad.append(f"state {abbr}: top county {c['county']} not in terrain-grid.json")
     for cid, c in (d.get("cities") or {}).items():
         if city_ids and cid not in city_ids:
             bad.append(f"city {cid}: not in cities.json")

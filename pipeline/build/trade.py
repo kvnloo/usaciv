@@ -336,7 +336,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         return out
     if doc["version"] != 1:
         out.append(("FAIL", f"trade.json version {doc['version']!r} (expected 1)"))
-    wpath = Path(web_dir) / "world.json"
+    wpath = Path(web_dir) / "terrain-grid.json"
     world = json.loads(wpath.read_text()) if wpath.exists() else None
     grid = HexGrid(world["grid"]["radius"], world["grid"]["cols"], world["grid"]["rows"]) if world and "grid" in world else None
     owner = (world or {}).get("owner") or []

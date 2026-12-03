@@ -1,4 +1,4 @@
-// Terrain tables. world.json v2 ships its own `tables` (water / relief / cover); these are the fallbacks used
+// Terrain tables. terrain-grid.json v2 ships its own `tables` (water / relief / cover); these are the fallbacks used
 // when a field is missing, and the v1 `terrain` codes, which are translated into the v2 arrays.
 import { parseHex } from "./color.js";
 

@@ -1,5 +1,5 @@
-// Derived, render-ready data computed once from world.json (+ lens colours on demand).
-// Works with world.json v2 (water / relief / cover / pct / tables) and falls back to v1 (`terrain` codes).
+// Derived, render-ready data computed once from terrain-grid.json (+ lens colours on demand).
+// Works with terrain-grid.json v2 (water / relief / cover / pct / tables) and falls back to v1 (`terrain` codes).
 import { makeGrid, hash01 } from "./hex.js";
 import { V1_TERRAIN, resolveTables, elevColor, OCEAN_DEEP } from "./terrain.js";
 import { css, mix, shade, desaturate, rampColor, parseHex, STATE_PALETTE } from "./color.js";
