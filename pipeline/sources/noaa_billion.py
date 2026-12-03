@@ -82,18 +82,7 @@ class NoaaBillionDollarDisasters(Source):
                     cnt[hid] += int(v)
         if min(years) != FIRST_YEAR or max(years) != LAST_YEAR:
             raise RuntimeError(f"{FILES['freq']}: years {min(years)}–{max(years)}, expected {FIRST_YEAR}–{LAST_YEAR}")
-        events = []
-        for row in _table(raw["events"], "name"):
-            begin = (row.get("Begin Date") or "").strip()
-            cost = _f(row.get("CPI-Adjusted Cost"))
-            if len(begin) != 8 or cost is None:
-                continue
-            events.append({
-                "name": row["Name"].strip(), "type": row["Disaster"].strip(), "begin": f"{begin[:4]}-{begin[4:6]}-{begin[6:]}",
-                "cost_usd": round(cost * 1e6), "deaths": int(_f(row.get("Deaths")) or 0) if _f(row.get("Deaths")) is not None else None,
-            })
-        if len(events) < 300:
-            raise RuntimeError(f"{FILES['events']}: only {len(events)} events")
+        events = parse_events(raw["events"])
         national = states.pop("US", None)
         return {
             "vintage": f"NOAA NCEI billion-dollar disasters {FIRST_YEAR}–{LAST_YEAR} (final release)",
@@ -106,3 +95,19 @@ class NoaaBillionDollarDisasters(Source):
             "events": events,
             "_files": list(FILES.values()),
         }
+
+
+def parse_events(text: str) -> list[dict]:
+    events = []
+    for row in _table(text, "name"):
+        begin = (row.get("Begin Date") or "").strip()
+        cost = _f(row.get("CPI-Adjusted Cost"))
+        if len(begin) != 8 or cost is None:
+            continue
+        events.append({
+            "name": row["Name"].strip(), "type": row["Disaster"].strip(), "begin": f"{begin[:4]}-{begin[4:6]}-{begin[6:]}",
+            "cost_usd": round(cost * 1e6), "deaths": int(_f(row.get("Deaths")) or 0) if _f(row.get("Deaths")) is not None else None,
+        })
+    if len(events) < 300:
+        raise RuntimeError(f"{FILES['events']}: only {len(events)} events")
+    return events

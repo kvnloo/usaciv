@@ -5,7 +5,7 @@
 
 ![The lower 48 drawn as a 4X strategy map: painted hex terrain, rivers, state names and bronze city banners](docs/images/hero.jpg)
 
-A visualizer (not a game) that draws the **real** United States like a turn-based strategy map. Hex terrain comes
+A data visualizer and optional turn-based campaign that draw the **real** United States like a turn-based strategy map. Hex terrain comes
 from elevation and land-cover data. Cities have yield banners built from GDP and job counts. Resources are real
 power plants, mines and shale plays. Roads, railroads, ports, forts and wonders sit on the tiles. There are lenses,
 a City View with citizens and districts, and a council of Advisors for slicing the data. Every number traces back
@@ -24,6 +24,18 @@ by a small Python pipeline that uses only the standard library, from public down
     <td><img src="docs/images/lens-income.jpg" alt="The income lens: every county coloured by median household income"></td>
   </tr>
 </table>
+
+## Play the campaign
+
+Run `uv run python -m pipeline serve` and choose **Campaign** in the top bar. Set your national tax rate,
+optionally fund crisis readiness or build firm generating capacity, then **End turn**. Each turn resolves one
+calendar year; the game starts with 2026 planning and the final report opens in 2050 after 24 turns.
+The mandate is to finish with a solvent treasury and at least 25% more realized GDP than the starting economy.
+Your policy and turn history autosave in this browser; **Save file** and **Load file** transfer a game between
+browsers using the same campaign dataset. The original map and advisors still show historical baselines.
+
+See [the campaign data contract](docs/DATA_CONTRACTS.md#campaignjson) for gameplay assumptions and rebuild
+instructions. Rule tests: `node --test tests/campaign.test.mjs` (Node 22+; no npm dependencies).
 
 ## What's in it
 

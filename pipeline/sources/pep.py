@@ -89,6 +89,7 @@ class PepPopulation(Source):
         years = None
         nation: list[int] = []
         states: dict[str, list[int]] = {}
+        migration: dict[str, dict] = {}
         for r in self._rows(files["states"][1]):
             if years is None:
                 years = sorted(int(k[11:]) for k in r if k.startswith("POPESTIMATE") and k[11:].isdigit())
@@ -96,7 +97,13 @@ class PepPopulation(Source):
             if r["SUMLEV"] == "010":
                 nation = pops
             elif r["SUMLEV"] == "040":
-                states[r["STATE"].zfill(2)] = pops
+                fips = r["STATE"].zfill(2)
+                states[fips] = pops
+                # Skip the partial first year (April–July in each decennial vintage).
+                migration[fips] = {
+                    "domestic": [int(r[f"DOMESTICMIG{y}"]) for y in years[1:]],
+                    "international": [int(r[f"INTERNATIONALMIG{y}"]) for y in years[1:]],
+                }
         cbsa: dict[str, dict] = {}
         for r in self._rows(files["cbsa"][1]):
             code = r["CBSA"].strip()
@@ -120,6 +127,7 @@ class PepPopulation(Source):
             "years": years,  # each "pop" list is aligned with these (July 1 estimates)
             "nation": nation,
             "states": states,
+            "migration": migration,
             "cbsa": cbsa,
             "_files": [rel for _, rel in files.values()],
         }

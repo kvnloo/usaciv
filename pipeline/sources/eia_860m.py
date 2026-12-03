@@ -139,7 +139,10 @@ class EIA860M(Source):
             raise ValueError(f"no in-service generators in {path.name} – has the 'Status' column changed?")
 
         out = []
+        grid_mw = defaultdict(lambda: defaultdict(float))
         for pid, p in plants.items():
+            for cat, mw in mw_by[pid].items():
+                grid_mw[p["state"]][cat] += max(0, mw)
             total = sum(mw_by[pid].values())
             if total < KEEP_MW and "geothermal" not in mw_by[pid]:
                 continue
@@ -162,4 +165,7 @@ class EIA860M(Source):
             "_files": [path.name],
             "as_of": f"{year}-{month:02d}",
             "plants": out,
+            # Include plants below the map-icon threshold in the game grid totals.
+            "grid_mw": {st: {cat: round(mw, 1) for cat, mw in sorted(fuels.items())}
+                        for st, fuels in sorted(grid_mw.items())},
         }
