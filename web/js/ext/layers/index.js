@@ -6,6 +6,7 @@
 // first frame; app.loadData returns the same promise). A missing file (null) leaves its layers off and their switches
 // harmless. Defaults: roads, rail, ports & airports, military and wonders on (roads, rail and hubs only from the region
 // view in: see each layer's minRpx), trade routes off.
+import { hasText, txt } from "../../app/text.js";
 import { createModel } from "./model.js";
 import { makeLayers } from "./layers.js";
 import { tips } from "./tips.js";
@@ -20,12 +21,14 @@ const TOGGLES = [
 ];
 
 export function install(app) {
+  // An edition rewords a switch's tooltip for its own sources (text pack "layers.toggle.<id>").
+  const toggleDefs = TOGGLES.map((t) => (hasText(`layers.toggle.${t.id}`) ? { ...t, title: txt(`layers.toggle.${t.id}`) } : t));
   const model = createModel(app.w);
-  const on = Object.fromEntries(TOGGLES.map((t) => [t.id, t.def]));
+  const on = Object.fromEntries(toggleDefs.map((t) => [t.id, t.def]));
   const layers = makeLayers(model, on, { tips, app });
   for (const l of layers) app.registerStaticLayer(l);
 
-  for (const t of TOGGLES) {
+  for (const t of toggleDefs) {
     app.ui.addMapToggle({
       id: t.id, label: t.label, icon: t.icon, title: t.title, default: t.def,
       get: () => on[t.id],

@@ -4,9 +4,11 @@ export class Minimap {
     this.canvas = canvas;
     this.w = world;
     this.cam = camera;
-    const W = 230;
-    this.k = W / world.raw.width;
-    this.cssW = W;
+    // 230 px wide, and never taller than the U.S. map's 152 px: Canada's nearly square map would stand 200 px tall
+    // and reach the Vancouver banner in short windows. (The U.S. map is still exactly 230 × 152.)
+    const W = 230, MAX_H = 152;
+    this.k = Math.min(W / world.raw.width, MAX_H / world.raw.height);
+    this.cssW = Math.round(world.raw.width * this.k);
     this.cssH = Math.round(world.raw.height * this.k);
     const dpr = window.devicePixelRatio || 1;
     canvas.width = this.cssW * dpr;

@@ -2,6 +2,20 @@
 // from and the caveat that matters for it (FAF values are model estimates; bases have no published headcount; the
 // trade arc is a drawing aid; curated landmarks are an editorial pick).
 import { esc, compact, int, pct } from "../../format.js";
+import { CURRENCY, defaults, rich, txt } from "../../app/text.js";
+
+defaults({
+  "layers.port_unit": "tonnes",
+  "layers.port_source": "Placed at {placed}.",
+  "layers.airport_nonhub": "Nonhub airport",
+  "layers.airport_cargo": "Cargo airport",
+  "layers.airport_source": "Annual airport traffic.",
+  "layers.fort_area": "Area",
+  "layers.fort_source": "Sized by area: no per-base headcount is published.",
+  "layers.range_source": "One of the largest military properties.",
+  "layers.route_value": "<b>{value}</b> of freight in {year}, {tons} tonnes",
+  "layers.route_note": "Both directions summed. Drawn between each zone's largest city: the data records where freight starts and ends, not its route.",
+});
 import { FORT_KINDS, fortKind, WONDER_KINDS } from "../../render/art/sites.js";
 import { MODE_STYLE } from "../../render/art/improvements.js";
 
@@ -12,10 +26,10 @@ const sign = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±");
 function usd(n) {
   if (n == null || !Number.isFinite(n)) return "–";
   const a = Math.abs(n);
-  if (a >= 1e12) return `$${(n / 1e12).toFixed(2)} trillion`;
-  if (a >= 1e9) return `$${(n / 1e9).toFixed(a >= 1e10 ? 1 : 2)} billion`;
-  if (a >= 1e6) return `$${(n / 1e6).toFixed(1)} million`;
-  return `$${int(n)}`;
+  if (a >= 1e12) return `${CURRENCY}${(n / 1e12).toFixed(2)} trillion`;
+  if (a >= 1e9) return `${CURRENCY}${(n / 1e9).toFixed(a >= 1e10 ? 1 : 2)} billion`;
+  if (a >= 1e6) return `${CURRENCY}${(n / 1e6).toFixed(1)} million`;
+  return `${CURRENCY}${int(n)}`;
 }
 
 const HUB_NAME = { L: "Large hub", M: "Medium hub", S: "Small hub", N: "Nonhub primary airport" };
@@ -26,16 +40,17 @@ export const tips = {
     const yr = p.year ?? "";
     const lines = [
       `<b>${esc(p.name)}</b> ${muted(`${esc(PORT_TYPE[p.type] || "Port")}, ${esc(p.state || "")}`)}`,
-      `#${esc(p.rank)} by tonnage · <b>${num(p.tons)}</b> short tons (${esc(yr)})`,
+      `#${esc(p.rank)} by tonnage · <b>${num(p.tons)}</b> ${esc(txt("layers.port_unit"))} (${esc(yr)}${p.preliminary ? ", preliminary" : ""})`,
     ];
     if (p.foreign != null || p.domestic != null) lines.push(`Foreign ${num(p.foreign)} · domestic ${num(p.domestic)}`);
     if (p.imports != null || p.exports != null) lines.push(`Imports ${num(p.imports)} · exports ${num(p.exports)}`);
-    lines.push(muted("USACE principal ports; placed at the port area's centre (long river ports are approximate)."));
+    const placed = p.placed_at === "place name" ? "the town's official place name" : p.placed_at ? "Natural Earth's port point" : "";
+    lines.push(muted(rich("layers.port_source", { placed })));
     return lines.join("<br>");
   },
   airport(a) {
     const lines = [`<b>${esc(a.id)} · ${esc(a.name)}</b> ${muted(esc([a.city, a.state].filter(Boolean).join(", ")))}`];
-    lines.push(a.hub ? esc(HUB_NAME[a.hub] || a.hub) : "All-cargo airport (not a primary passenger airport)");
+    lines.push(a.hub ? esc({ ...HUB_NAME, N: txt("layers.airport_nonhub") }[a.hub] || a.hub) : esc(txt("layers.airport_cargo")));
     if (a.enplanements != null) {
       let ch = "";
       if (a.enplanements_prev > 0) {
@@ -45,7 +60,8 @@ export const tips = {
       lines.push(`<b>${num(a.enplanements)}</b> boardings in ${esc(a.year)}${ch}`);
     }
     if (a.cargo_lbs != null) lines.push(`All-cargo landed weight ${num(a.cargo_lbs)} lb`);
-    lines.push(muted("FAA CY enplanements and all-cargo data."));
+    if (a.cargo_t != null) lines.push(`Cargo ${num(a.cargo_t)} tonnes loaded and unloaded`);
+    lines.push(muted(rich("layers.airport_source")));
     return lines.join("<br>");
   },
   fort(f, m) {
@@ -57,8 +73,8 @@ export const tips = {
       `<b>${esc(f.name)}</b> ${muted(esc(f.state || ""))}`,
       `${esc(name)}${f.joint ? " · joint base" : ""} · ${esc(tier)}${esc(status)}`,
     ];
-    if (f.area_km2 != null) lines.push(`Boundary ${int(f.area_km2)} km²`);
-    lines.push(muted("DoD MIRTA. Sized by boundary area: no per-base headcount is published."));
+    if (f.area_km2 != null) lines.push(`${esc(txt("layers.fort_area"))} ${int(f.area_km2)} km²`);
+    lines.push(muted(rich("layers.fort_source")));
     return lines.join("<br>");
   },
   range(r, m) {
@@ -66,7 +82,7 @@ export const tips = {
     return [
       `<b>${esc(r.name)}</b> ${muted(esc(r.state || ""))}`,
       `Restricted ground · ${esc(comp?.name || "")} · ${int(r.area_km2)} km²`,
-      muted("One of the 30 largest DoD boundaries (MIRTA), drawn on the hexes it covers."),
+      muted(rich("layers.range_source")),
     ].join("<br>");
   },
   wonder(x, m) {
@@ -74,7 +90,23 @@ export const tips = {
     const rule = m.data.wonders?.rules?.find((r) => r.id === x.rule);
     const mt = x.metrics || {};
     const lines = [`<b>${esc(x.name)}</b> ${muted(esc([x.state].filter(Boolean).join("")))}`];
-    if (x.kind === "university") {
+    // A rule says what it ranks by (wonders.json rules[].measure; Canada's: fiscal-year attendance and doctoral
+    // students); without it, the U.S. rules (recreation visits, research spending, curated landmarks).
+    if (rule?.measure_name && mt[rule.measure] != null) {
+      // Any other measure a rule names (wonders.json rules[].measure, measure_name; Malaysia's: lecturers).
+      lines.push(`${esc(k)} · #${esc(x.rank)} by ${esc(rule.measure_name)}`);
+      lines.push(`<b>${int(mt[rule.measure])}</b> ${esc(rule.measure_name)}${mt.year ? ` (${esc(mt.year)})` : ""}`);
+    } else if (rule?.listed) {
+      // A published list rather than a ranking (wonders.json rules[].listed, metrics.inscribed).
+      lines.push(`${esc(k)} · ${esc(rule.listed)}${mt.inscribed ? `, inscribed ${esc(mt.inscribed)}` : ""}`);
+    } else if (rule?.measure === "doctoral") {
+      lines.push(`${esc(k)} · #${esc(x.rank)} by doctoral students`);
+      lines.push(`<b>${int(mt.doctoral)}</b> doctoral students of ${int(mt.enrollment)} enrolled (${esc(mt.year)})`);
+    } else if (rule?.measure === "attendance") {
+      lines.push(`${esc(mt.unit_type || k)} · #${esc(x.rank)} by attendance${rule.among ? ` among ${esc(rule.among)}` : ""}`);
+      lines.push(`<b>${num(mt.visits)}</b> visits (FY ${esc(mt.year)})`);
+      if (mt.note) lines.push(muted(esc(mt.note)));
+    } else if (x.kind === "university") {
       lines.push(`${esc(k)} · #${esc(x.rank)} by research spending`);
       if (mt.rd_usd != null) lines.push(`R&amp;D ${usd(mt.rd_usd)} (FY${esc(mt.year)})${mt.federal_usd != null ? `, ${pct(mt.federal_usd / mt.rd_usd, 0)} federal` : ""}`);
       if (mt.enrollment != null) lines.push(`${int(mt.enrollment)} students (12-month headcount, ${esc(mt.enrollment_year)})`);
@@ -99,11 +131,11 @@ export const tips = {
     const com = t.commodities?.[r.top_commodity];
     const lines = [
       `<b>${esc(a)} ⇄ ${esc(b)}</b> ${muted(`trade route #${esc(r.rank)}`)}`,
-      `<b>${usd(r.value_musd * 1e6)}</b> of freight a year, ${num(r.tons_k * 1e3)} short tons (FAF ${esc(t.year ?? "")} estimate)`,
+      rich("layers.route_value", { value: usd(r.value_musd * 1e6), tons: num(r.tons_k * 1e3), year: t.year ?? "" }),
     ];
     if (modes) lines.push(modes);
     if (com) lines.push(`Top commodity: ${esc(com)}`);
-    lines.push(muted("Both directions summed. Drawn as an arc between each zone's largest city: FAF records where freight starts and ends, not its route."));
+    lines.push(muted(rich("layers.route_note")));
     return lines.join("<br>");
   },
 };

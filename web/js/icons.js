@@ -362,6 +362,17 @@ const RAW = {
         'M18.8 4.4h1.4V6h-1.4Z' + 'M18.8 7.8h1.4v1.6h-1.4Z' + 'M18.8 11.2h1.4v1.6h-1.4Z' + 'M18.8 14.6h1.4v1.6h-1.4Z'),
     ],
   },
+  'l-growth': {
+    // three rising bars with an arrow climbing over them (population change between censuses)
+    bg: '#5a2f5a',
+    paths: [
+      T(rrect(2.6, 15.2, 4.6, 6.6, 1)),
+      F(rrect(9.7, 11.6, 4.6, 10.2, 1)),
+      F(rrect(16.8, 8, 4.6, 13.8, 1)),
+      S('M2.4 11.6L8.2 6.4l3.6 2.6L18.4 3.4', 2.2),
+      F(poly([[21.8, 1.4], [21.2, 7], [16.4, 4.2]])),
+    ],
+  },
 
   // ---- resources (power)
   'r-nuclear': {

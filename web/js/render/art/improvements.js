@@ -531,7 +531,7 @@ export function routeArc(grid, ca, cb, bow = 0.16) {
  * them along the same Interstates. Routes that share an anchor fan out (alternating sides, growing bow by rank) so
  * they leave it as a spray rather than a single wedge. Neither form is data: FAF assigns no route.
  */
-export function prepareRoutes(w, trade) {
+export function prepareRoutes(w, trade, { oneSide = false } = {}) {
   const { grid } = w;
   const zones = new Map((trade?.zones || []).map((z) => [z.id, z]));
   const list = [...(trade?.routes || [])].sort((p, q) => (q.value_musd || 0) - (p.value_musd || 0));
@@ -547,7 +547,9 @@ export function prepareRoutes(w, trade) {
     seen.set(ca, ia + 1);
     seen.set(cb, ib + 1);
     const idx = Math.max(ia, ib);
-    const bow = (idx % 2 ? -1 : 1) * Math.min(0.42, 0.12 + 0.08 * Math.ceil(idx / 2));
+    // oneSide (the Canadian edition): every arc bows north, more for each route sharing an anchor, so the long
+    // east-west routes stay over Canada instead of alternating south across the United States.
+    const bow = oneSide ? Math.min(0.42, 0.12 + 0.06 * idx) : (idx % 2 ? -1 : 1) * Math.min(0.42, 0.12 + 0.08 * Math.ceil(idx / 2));
     const arc = routeArc(grid, ca, cb, bow);
     routes.push({
       route: r, a: za || null, b: zb || null, ...arc, bow,
