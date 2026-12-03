@@ -22,10 +22,18 @@ def fake(name, requires, produces, run_last=False, file=None, log=None):
     def build():
         if log is not None:
             log.append(name)
-        for out in produces:
-            p = cli.output_path(out)
+        # Test ordering without depending on the filesystem's timestamp resolution.
+        paths = [cli.output_path(out) for out in produces]
+        inputs = [cli.output_path(dep) for dep in requires]
+        code = cli.helper_files(Path(m.__file__))
+        newer = max(
+            (int(p.stat().st_mtime) for p in [*paths, *inputs, *code] if p.exists()),
+            default=0,
+        ) + 1
+        for p in paths:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("{}")
+            os.utime(p, (newer, newer))
 
     m.build = build
     return m

@@ -1,0 +1,23 @@
+/* Mystery State (web/js/games/mystery). */
+.my-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.my-q { font-size: 14px; margin: 4px 0 8px; }
+.my-form { display: flex; gap: 6px; margin: 6px 0 10px; }
+.my-input { flex: 1; min-width: 0; font: inherit; padding: 6px 8px; background: #0d1520; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
+.my-clues { width: 100%; border-collapse: collapse; font-size: 11px; margin: 4px 0 8px; table-layout: auto; }
+.my-clues th, .my-clues td { padding: 4px 2px; text-align: center; border-bottom: 1px solid rgba(201,164,92,.15); white-space: nowrap; }
+.my-clues thead th { color: var(--ink-dim); font-weight: 500; font-size: 10.5px; }
+.my-clues tbody th { font-family: var(--serif); font-size: 13px; color: var(--gold-bright); text-align: left; }
+.my-clues td b { margin-left: 2px; font-size: 10px; }
+.my-clues td.ok { color: #9ff0a8; } .my-clues td.up b, .my-clues td.down b { color: #ffcf8a; }
+.my-clues td.hit, .my-clues tr.win th { color: #9ff0a8; font-weight: 700; }
+.my-clues small { color: var(--ink-dim); }
+.my-final { font: 26px/1.15 var(--serif); color: var(--gold-bright); margin: 6px 0 8px; font-weight: normal; }
+.my-final small { font-size: 15px; color: var(--ink-dim); }
+.my-top { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 2px; }
+.my-top li { display: grid; grid-template-columns: 26px 1fr auto; gap: 6px; padding: 2px 4px; }
+.my-top .rk { color: var(--ink-dim); text-align: right; } .my-top .sc { font-family: var(--serif); color: var(--gold-bright); }
+.my-err { color: #ff9c8a; }
+.my-nick { display: grid; gap: 3px; font-size: 12px; color: var(--ink-dim); }
+.my-nick input { font: inherit; padding: 4px 6px; background: #0d1520; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
+.my-how { margin-top: 14px; font-size: 12.5px; color: var(--ink-dim); }
+.my-how summary { cursor: pointer; }

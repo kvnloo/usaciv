@@ -72,8 +72,19 @@ export function createHashState(opts) {
   let applying = false;
 
   const params = (hash) => new URLSearchParams(String(hash || "").replace(/^#/, ""));
+  // Keys in the URL whose extension has not registered yet (e.g. #play= while the games host is still loading): a
+  // write in the meantime (the first camera fit) keeps them, so the link is not lost before its owner can read it.
+  // Pending keys expire after PENDING_MS in case nothing ever registers them.
+  const PENDING_MS = 15000;
+  let pending = new Map();
+  const notePending = (hash) => {
+    pending = new Map([...params(hash)].filter(([k, v]) => v && !CORE_KEYS.has(k) && !extras.has(k)));
+    if (pending.size) setTimeout(() => pending.clear(), PENDING_MS);
+  };
+  notePending(location.hash);
   const readExtras = () => {
     const out = [];
+    for (const [key, v] of pending) if (!extras.has(key)) out.push([key, v]);
     for (const [key, h] of extras) {
       let v = null;
       try {
@@ -137,6 +148,7 @@ export function createHashState(opts) {
 
   function applyCurrent(initial = false) {
     const p = params(location.hash);
+    notePending(location.hash);
     applying = true;
     try {
       opts.apply(parseHash(location.hash), { initial });
@@ -160,6 +172,7 @@ export function createHashState(opts) {
     if (CORE_KEYS.has(key)) throw new Error(`hash key "${key}" is reserved`);
     if (!h || typeof h.get !== "function" || typeof h.set !== "function") throw new Error("hash.register needs {get, set}");
     extras.set(key, h);
+    pending.delete(key);
     const v = params(location.hash).get(key);
     if (v != null) {
       queueMicrotask(() => {
@@ -293,6 +306,7 @@ export function createUi(app, { toast, onLayout }) {
   const isPhone = () => matchMedia("(max-width: 700px)").matches;
 
   const open = { left: false, right: false };
+  const heights = { left: 0, right: 0 }; // phones: a bottom sheet's height (games can shrink theirs)
   function layout() {
     let changed = false;
     for (const side of ["left", "right"]) {
@@ -300,8 +314,10 @@ export function createUi(app, { toast, onLayout }) {
       const isOpen = !!(el && !el.hidden);
       const wpx = isOpen && !isPhone() ? Math.round(el.getBoundingClientRect().width) : 0;
       // Phones report width 0 (docks are bottom sheets), so opening / closing counts as a change too.
-      if (wpx !== widths[side] || isOpen !== open[side]) changed = true;
+      const hpx = isOpen && isPhone() ? Math.round(el.getBoundingClientRect().height) : 0;
+      if (wpx !== widths[side] || isOpen !== open[side] || hpx !== heights[side]) changed = true;
       widths[side] = wpx;
+      heights[side] = hpx;
       open[side] = isOpen;
       document.body.style.setProperty(`--dock-${side}`, `${wpx}px`);
     }

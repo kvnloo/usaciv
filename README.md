@@ -5,7 +5,7 @@
 
 ![The lower 48 drawn as a 4X strategy map: painted hex terrain, rivers, state names and bronze city banners](docs/images/hero.jpg)
 
-A visualizer (not a game) that draws the **real** United States like a turn-based strategy map. Hex terrain comes
+The Explore mode draws the **real** United States like a turn-based strategy map. Hex terrain comes
 from elevation and land-cover data. Cities have yield banners built from GDP and job counts. Resources are real
 power plants, mines and shale plays. Roads, railroads, ports, forts and wonders sit on the tiles. There are lenses,
 a City View with citizens and districts, and a council of Advisors for slicing the data. Every number traces back
@@ -24,6 +24,39 @@ by a small Python pipeline that uses only the standard library, from public down
     <td><img src="docs/images/lens-income.jpg" alt="The income lens: every county coloured by median household income"></td>
   </tr>
 </table>
+
+## Play
+
+Open **Play** to choose a mode or return to **Explore**. The map, data pipeline,
+City View and Advisors are still Karpathy's original base. The MIT Play modes
+and optional multiplayer Worker are ported from [poro/usaciv](https://github.com/poro/usaciv)
+by **poro (Mark Ollila)**; the original project and MIT license credit **Andrej Karpathy**.
+
+| Mode | What you do | Online |
+|---|---|---|
+| **Which Metro?** | Name the metro from its workforce, industries and yields | Daily board, races |
+| **Pinpoint** | Click where eight real places are: metros, parks, universities, airports, ports, dams | Daily board, races |
+| **Metro Duel** | Higher or lower on real metro statistics; keep the streak alive | Daily board, races |
+| **Road Trip** | Visit six real metros by the shortest loop | Daily board, races |
+| **Lens Detective** | Name the hidden data lens colouring the map | Daily board, races |
+| **Metro Ranking** | Put five real metros in order by one statistic | Daily board, races |
+| **Settle** | One region with its real cities hidden: place five settlements where the most people live | Daily board, races |
+| **Districts** | Split a real state into 3–5 districts of equal population by dragging the borders | Daily board, races |
+| **Mystery State** | Find the hidden state in six guesses from distance, direction and higher-or-lower Census numbers | Daily board, races |
+| **Ballpark** | Estimate six real numbers (metro statistics, distances) on a slider | Daily board, races |
+| **Rail Link** | Join five real metros with the cheapest rail network on real terrain; beat par | Daily board, races |
+| **State Shapes** | Name a state from its outline on the hex map (later rounds turned) | Daily board, races |
+| **Mainline** | Lay rail (plus power lines and fibre) across the real map, 2026–2050 | Scenario boards, daily challenge, versus |
+| **Founders** | Settle an empty America with its real terrain and resources | Daily challenge, hotseat and online matches |
+
+All 14 modes open on a static copy. The Online column describes optional features,
+not services enabled by this port. Without the Worker, you can still play local daily
+puzzles and practice, Mainline scenarios and AI versus, and Founders solo, AI or hotseat.
+The [multiplayer Worker](docs/MULTIPLAYER.md) and its migrations are included for local
+development only; nothing is deployed.
+
+Run the rules and Worker tests with Node.js 24+:
+`node --test tests/js/*.test.mjs`.
 
 ## What's in it
 

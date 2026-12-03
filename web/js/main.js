@@ -19,6 +19,7 @@ import { resourceFilterSig, layerActive, layerError, Z as LAYER_Z } from "./rend
 import { installExtensions } from "./ext/index.js";
 import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
+import { initAccount } from "./app/account.js";
 
 const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
 
@@ -370,9 +371,11 @@ async function main() {
   // (css px). Open docks always count (an extension's dashboard covers the map whether or not a panel is open);
   // only the home fit calls visibleArea(false, false), so URL zoom levels stay comparable.
   const panelShown = () => !!panelEl && !panelEl.hidden;
-  const NO_DOCKS = { l: 0, r: 0, open: false };
+  const NO_DOCKS = { l: 0, r: 0, open: false, t: 0 };
+  // t: on phones, the top of the open bottom sheet (a game can shrink its sheet to show more map)
+  const sheetTop = () => { const el = document.querySelector(".app-dock:not([hidden])"); return el ? Math.round(el.getBoundingClientRect().top) : 0; };
   const dockState = () => (ui
-    ? { l: ui.dockWidth("left") || 0, r: ui.dockWidth("right") || 0, open: !!(ui.isDockOpen("left") || ui.isDockOpen("right")) }
+    ? { l: ui.dockWidth("left") || 0, r: ui.dockWidth("right") || 0, open: !!(ui.isDockOpen("left") || ui.isDockOpen("right")), t: isMobile() ? sheetTop() : 0 }
     : NO_DOCKS);
 
   // Docks opening, closing or changing width change the usable map area. Unless something is already flying the
@@ -385,7 +388,7 @@ async function main() {
   function onDocksChanged() {
     const prevD = lastDocks, now = dockState();
     lastDocks = now;
-    if (prevD.l === now.l && prevD.r === now.r && prevD.open === now.open) return;
+    if (prevD.l === now.l && prevD.r === now.r && prevD.open === now.open && prevD.t === now.t) return;
     updateMinScale();
     if (cam.moving || !(cam.w > 160 && cam.h > 160) || !(cam.scale > 0)) return;
     const panel = panelShown();
@@ -419,7 +422,9 @@ async function main() {
     const d = docks === true ? dockState() : docks || NO_DOCKS;
     if (isMobile()) {
       const sheet = panelOpen || d.open;
-      return { x0: 0, y0: TOPBAR_H, x1: cam.w, y1: sheet ? cam.h * 0.45 : cam.h - 56 };
+      // the city panel is a 55% sheet; a game's sheet is wherever its top is now (it can be shrunk)
+      const dockY = d.open && d.t > TOPBAR_H + 60 ? d.t : cam.h * 0.45;
+      return { x0: 0, y0: TOPBAR_H, x1: cam.w, y1: sheet ? Math.min(panelOpen ? cam.h * 0.45 : Infinity, d.open ? dockY : Infinity) : cam.h - 56 };
     }
     const dl = d.l, dr = d.r;
     const x1 = cam.w - dr - (panelOpen && cam.w > 760 ? PANEL_W : 0);
@@ -615,7 +620,7 @@ async function main() {
           state: stateHashRef && stateHashRef.idx === state.selectedState ? stateHashRef.raw : w.raw.states[state.selectedState]?.fips,
         } : {};
       return {
-        lens: state.lens?.id || null,
+        lens: state.lensSecret ? null : state.lens?.id || null, // a guessing game may keep its lens out of the URL
         ...sel,
         // at = [x km, y km, log2(scale / home-fit scale)]; during a flight, where it will land.
         at: userMoved ? (cam.flight ? [cam.flight.x1, cam.flight.y1, Math.log2(cam.flight.s1 / fitScale())]
@@ -684,6 +689,7 @@ async function main() {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (toastEl.hidden = true), 1800);
   };
+  const toastLong = (msg) => { toast(msg); clearTimeout(toastTimer); toastTimer = setTimeout(() => (toastEl.hidden = true), 4500); };
   ui = createUi(app, {
     toast,
     // A dock opened, closed or changed width: the usable map area changed.
@@ -812,6 +818,7 @@ async function main() {
     },
   });
 
+  initAccount({ toast: (m) => toastLong(m) });
   document.getElementById("btn-help").onclick = () => help.toggle();
   document.getElementById("btn-pedia").onclick = () => pedia.open();
 
@@ -914,10 +921,11 @@ async function main() {
     }
   }
   const pointers = new Map(); // pointerId -> {x, y}
-  let drag = null; // {moved}
+  let drag = null; // {moved, paint}
   let pinch = null; // {dist, cx, cy}
   let lastTap = null; // {t, x, y}
   let pendingTap = 0;
+  let pendingRun = null; // the waiting tap's action: run at once if another tap lands elsewhere before it fires
 
   function hover(mx, my) {
     const city = hitCity(mx, my);
@@ -925,6 +933,18 @@ async function main() {
     if (cell !== state.hoverCell) {
       state.hoverCell = cell;
       requestDraw();
+    }
+    if (state.hideCities) {
+      // Only layers that opt in (a game's own layers: tooltipWhenHidden) may still explain what is under the pointer.
+      const gl = hitLayer(mx, my);
+      let gtip = null;
+      if (gl?.layer.tooltipWhenHidden && typeof gl.layer.tooltip === "function") {
+        try { gtip = gl.layer.tooltip(gl.item); } catch (err) { layerError(gl.layer, "tooltip", err); }
+      }
+      if (gtip != null && gtip !== "") showHtmlTooltip(mx, my, gtip);
+      else hideTooltip();
+      if (events.has("hover")) emitHover(cell, null, null, mx, my, gl?.layer.tooltipWhenHidden ? gl : null);
+      return;
     }
     const lh = city ? null : hitLayer(mx, my);
     let tip = null;
@@ -946,8 +966,10 @@ async function main() {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
     cam.stop();
-    if (pointers.size === 1) drag = { moved: 0 };
+    // A game may take a one-finger drag to paint hexes (a "paintstart" handler returning true); two fingers still pan.
+    if (pointers.size === 1) drag = { moved: 0, paint: events.has("paintstart") && events.emit("paintstart", { cell: cellAt(e.clientX, e.clientY) }) };
     else if (pointers.size === 2) {
+      if (drag?.paint) events.emit("paintend", {});
       drag = { moved: 99 }; // a two-finger gesture is never a tap
       const [a, b] = [...pointers.values()];
       pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
@@ -975,6 +997,11 @@ async function main() {
       requestDraw();
       return;
     }
+    if (drag?.paint) {
+      drag.moved += Math.abs(dx) + Math.abs(dy);
+      events.emit("paintmove", { cell: cellAt(e.clientX, e.clientY) });
+      return;
+    }
     if (drag) {
       drag.moved += Math.abs(dx) + Math.abs(dy);
       if (drag.moved > 4) {
@@ -991,6 +1018,7 @@ async function main() {
     if (gestureZoom && pointers.size < 2) { gestureZoom = false; requestDraw(); } // render the settled zoom
     if (pointers.size > 0) return;
     canvas.classList.remove("dragging");
+    if (drag?.paint) events.emit("paintend", {});
     const wasTap = drag && drag.moved <= 4;
     drag = null;
     if (!wasTap) return;
@@ -999,6 +1027,7 @@ async function main() {
     if (lastTap && now - lastTap.t < DOUBLE_MS && Math.hypot(mx - lastTap.x, my - lastTap.y) < 12) {
       // Double click / double tap: zoom in, never select.
       clearTimeout(pendingTap);
+      pendingRun = null;
       lastTap = null;
       cam.zoomBy(mx, my, 2);
       moved();
@@ -1013,8 +1042,11 @@ async function main() {
     const city = banner || w.cityByCell.get(cell);
     const owner = cell >= 0 ? w.raw.owner[cell] : -1;
     const resource = hitResource(mx, my);
+    // A quick second tap somewhere else is not a double click: the first tap still counts (fast clicking in the games
+    // used to drop all but the last click).
     clearTimeout(pendingTap);
-    pendingTap = setTimeout(() => {
+    if (pendingRun) { const run = pendingRun; pendingRun = null; run(); }
+    const run = () => {
       // Extensions (e.g. a mode) may take the click: a "mapclick" handler that returns true consumes it.
       const ev = {
         cell, city: city || null, resource, state: owner >= 0 ? owner : null, x: mx, y: my, pointerType: e.pointerType,
@@ -1039,7 +1071,9 @@ async function main() {
         // On phones the bottom sheet would hide the state, so bring it into the visible part of the map.
         if (owner !== state.selectedState) selectState(owner, { fly: isMobile() });
       } else if (state.selectedCity || state.selectedState != null) clearSelection();
-    }, DOUBLE_MS);
+    };
+    pendingRun = run;
+    pendingTap = setTimeout(() => { if (pendingRun === run) { pendingRun = null; run(); } }, DOUBLE_MS);
     // A click changes what is on screen (a panel, a mode, a flight), so drop the tooltip until the pointer moves again.
     hideTooltip();
   });
@@ -1047,6 +1081,7 @@ async function main() {
     pointers.delete(e.pointerId);
     pinch = null;
     if (gestureZoom) { gestureZoom = false; requestDraw(); }
+    if (drag?.paint) events.emit("paintend", {});
     drag = null;
     canvas.classList.remove("dragging");
   });
@@ -1199,6 +1234,10 @@ async function main() {
       return h ? { layer: h.layer.id, item: h.item } : null;
     },
     setHighlight(h) { state.highlight = h || null; requestDraw(); },
+    // Hide every city banner and every hover tooltip (they name places), e.g. while a guessing game is open.
+    setCitiesHidden(on) { state.hideCities = !!on; hideTooltip(); requestDraw(); },
+    // Keep the current lens out of the URL hash (Lens Detective: the hash would name the answer).
+    setLensSecret(on) { state.lensSecret = !!on; },
     highlightBounds: (h = state.highlight) => highlightBounds(w, h),
     setResourceFilter(f) { state.resourceFilter = f || null; requestDraw(); },
     setShowResources(on) {

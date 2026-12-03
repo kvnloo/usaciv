@@ -1,0 +1,214 @@
+/* Mainline (web/js/games/mainline): loaded by the game with loadCss and removed when it exits. Builds on games.css. */
+.ml { display: flex; flex-direction: column; gap: 8px; }
+.ml > * { flex: none; }
+.ml kbd { font: 10px/1 ui-monospace, monospace; padding: 1px 4px; border: 1px solid rgba(255,246,220,.35); border-radius: 3px; opacity: .8; }
+.ml .ml-good { color: #8fe3a2; }
+.ml .ml-bad { color: #ff8a7a; }
+.ml-wide { width: 100%; justify-content: center; }
+
+/* picker */
+.ml-picker { display: grid; gap: 8px; }
+.ml-scns { display: grid; gap: 6px; }
+.ml-scn { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; cursor: pointer; border: 1px solid rgba(201,164,92,.3); border-radius: 6px; background: rgba(0,0,0,.2); }
+.ml-scn.on { border-color: var(--gold-bright); box-shadow: inset 0 0 0 1px var(--gold); }
+.ml-scn input { margin-top: 3px; accent-color: var(--gold); }
+.ml-scn > span { display: grid; gap: 2px; }
+.ml-scn b { font-family: var(--serif); font-size: 15px; color: var(--ink); }
+.ml-scn small { font-size: 11px; color: var(--gold); }
+.ml-home select, .ml-seedrow input { margin-left: 6px; background: #121a24; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font: inherit; }
+.ml-seedrow input { width: 110px; }
+.ml-help summary { cursor: pointer; color: var(--gold); }
+.ml-how { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 12.5px; }
+
+/* game panel */
+.ml-top { display: flex; gap: 14px; align-items: flex-end; justify-content: space-between; }
+.ml-year { display: grid; }
+.ml-year b { font-family: var(--serif); font-size: 26px; line-height: 1; color: var(--gold-bright); }
+.ml-year span { font-size: 11px; color: var(--ink-dim); }
+.ml-actions .g-btn.primary { flex: 1; justify-content: center; }
+.ml-goal { display: grid; gap: 4px; }
+.ml-goal-txt { display: flex; gap: 8px; align-items: baseline; font-size: 12px; }
+.ml-goal-txt b { font-size: 15px; margin-left: auto; }
+.ml-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: visible; }
+.ml-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, #8a6a2a, #8fe3a2); }
+.ml-bar em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--gold-bright); }
+.ml-build { padding: 8px 10px; border: 1px dashed rgba(201,164,92,.45); border-radius: 6px; background: rgba(0,0,0,.2); font-size: 12.5px; min-height: 36px; }
+.ml-build > div { margin-top: 3px; }
+.ml-build .g-row { margin-top: 4px; }
+.ml-hint { color: var(--ink-dim); }
+.ml-link { padding: 8px 10px; border: 1px solid rgba(255,255,255,.25); border-radius: 6px; display: grid; gap: 6px; }
+.ml-link .ml-x { margin-left: auto; }
+.ml-card { padding: 7px 10px; border-left: 3px solid #b88; background: rgba(0,0,0,.25); border-radius: 0 6px 6px 0; display: grid; gap: 2px; font-size: 12.5px; }
+.ml-card small { color: var(--ink-dim); font-size: 11px; }
+.ml-card.hz-hurricane { border-color: #6fb7ff; }
+.ml-card.hz-flood { border-color: #4fd0d0; }
+.ml-card.hz-fire { border-color: #ff8a3d; }
+.ml-card.hz-severe_storm { border-color: #c9a0ff; }
+.ml-card.hz-winter { border-color: #e6f0ff; }
+.ml-dmg { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 12.5px; }
+.ml-tabs { display: flex; gap: 4px; align-items: center; border-bottom: 1px solid var(--line); margin-top: 6px; }
+.ml-tabs button { background: none; border: none; border-bottom: 2px solid transparent; color: var(--ink-dim); padding: 4px 8px; cursor: pointer; font: inherit; font-size: 13px; }
+.ml-tabs button[aria-selected="true"] { color: var(--gold-bright); border-bottom-color: var(--gold); }
+.ml-tabs .g-note { margin-left: auto; }
+.ml-contracts { list-style: none; margin: 0; padding: 0; display: grid; }
+.ml-contracts li { display: grid; grid-template-columns: 44px 1fr auto; grid-template-areas: "kind name pay" "kind val pay"; column-gap: 8px; row-gap: 1px; align-items: center; padding: 5px 6px; border-bottom: 1px solid rgba(255,255,255,.05); cursor: pointer; font-size: 12.5px;
+  background: linear-gradient(90deg, rgba(201,164,92,.09) var(--w, 0%), transparent var(--w, 0%)); }
+.ml-contracts li.served { background: linear-gradient(90deg, rgba(143,227,162,.08) var(--w, 0%), transparent var(--w, 0%)); }
+.ml-contracts li:hover, .ml-contracts li.on { background: rgba(201,164,92,.16); }
+.ml-contracts li > .ml-kind { grid-area: kind; justify-self: start; }
+.ml-contracts li > .ml-cname { grid-area: name; }
+.ml-contracts li > .ml-val { grid-area: val; }
+.ml-contracts li > .ml-pay { grid-area: pay; font-size: 14px; font-weight: 600; }
+.ml-pay small { display: block; font-size: 10px; font-weight: 400; color: #e8c46a; }
+.ml-half { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; background: linear-gradient(90deg, #e8c46a 50%, transparent 50%); border: 1px solid #e8c46a; }
+.ml-contracts li.ml-empty { display: block; cursor: default; }
+.ml-cname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ml-val { color: var(--ink-dim); font-size: 11.5px; }
+.ml-pay { text-align: right; font-variant-numeric: tabular-nums; }
+.ml-kind { font-size: 9.5px; text-transform: uppercase; letter-spacing: .04em; padding: 1px 4px; border-radius: 3px; border: 1px solid; }
+.ml-kind.faf { color: #ffd678; border-color: rgba(255,214,120,.6); }
+.ml-kind.model { color: #b9c2cc; border-color: rgba(185,194,204,.4); font-style: italic; }
+.ml-kind.hub-port { color: #7fd4ff; border-color: rgba(127,212,255,.6); }
+.ml-kind.hub-airport { color: #c9a0ff; border-color: rgba(201,160,255,.55); }
+.ml-kind.hub-terminal { color: #ffd678; border-color: rgba(255,214,120,.5); }
+
+/* terminals tab */
+.ml-hubs li { grid-template-columns: 64px 1fr auto auto; grid-template-areas: "kind name pips btn"; cursor: default; background: none; }
+.ml-hubs li:hover { background: rgba(255,255,255,.03); }
+.ml-hubs li > .ml-cname small { display: block; font-size: 11px; white-space: normal; }
+.ml-pips { grid-area: pips; display: flex; gap: 3px; }
+.ml-pips i { width: 8px; height: 8px; border-radius: 2px; border: 1px solid #c9a45c; }
+.ml-pips i.on { background: #e8c46a; }
+.ml-hubbtn { grid-area: btn; padding: 3px 8px; font-size: 12px; white-space: nowrap; }
+.ml-hubs li > .ml-pay { grid-area: btn; font-size: 12px; }
+
+/* express tab */
+.ml-hubs li.ml-xnote { display: block; cursor: default; padding: 4px 2px 6px; }
+.ml-hubs li.ml-xrow { grid-template-columns: 48px 1fr auto; grid-template-areas: "kind name act"; }
+.ml-xact { grid-area: act; display: flex; gap: 4px; align-items: center; font-size: 12px; white-space: nowrap; }
+.ml-xact .ml-hubbtn { grid-area: auto; }
+.ml-grant { padding: 6px 8px; border-left: 2px solid var(--gold); background: rgba(232,196,106,.07); }
+
+/* first-run coach */
+.ml-coach { padding: 8px 10px; border: 1px solid var(--gold); border-radius: 6px; background: rgba(232,196,106,.1); display: grid; gap: 6px; }
+.ml-coach p { margin: 0; font-size: 13px; line-height: 1.45; }
+.ml-coach .ml-x { margin-left: auto; }
+.ml-coach-n { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #e8c46a; }
+.ml-coach .g-btn { padding: 3px 10px; font-size: 12px; }
+.ml-link-btn { background: none; border-color: transparent; color: var(--ink-dim); }
+.ml-pulse { animation: ml-pulse 1.4s ease-in-out infinite; }
+@keyframes ml-pulse { 50% { box-shadow: 0 0 0 4px rgba(232,196,106,.45); } }
+@media (prefers-reduced-motion: reduce) { .ml-pulse { animation: none; outline: 2px solid #e8c46a; } }
+
+/* selected link: hardening per hazard */
+.ml-hz { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.ml-hz li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; font-size: 12px; }
+.ml-hz li .g-btn { padding: 2px 8px; font-size: 12px; }
+.ml-hz li.done { opacity: .8; }
+.ml-link .g-btn small { font-size: 10.5px; color: #8fe3a2; margin-left: 3px; }
+.ml-check { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-dim); }
+.ml-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.ml-check:has(input:disabled) { opacity: .6; }
+.ml-foot { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; align-items: center; margin-top: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.ml-foot .g-btn { padding: 3px 8px; font-size: 12px; }
+.ml-helpbox { padding: 10px 12px; border: 1px solid var(--gold); border-radius: 6px; background: rgba(0,0,0,.45); display: grid; gap: 6px; }
+.ml-helpbox .ml-x { margin-left: auto; }
+.ml-helpbox .ml-how { margin-top: 0; }
+
+/* end screen */
+.ml-end { display: grid; gap: 8px; }
+.ml-verdict { font-family: var(--serif); font-size: 22px; text-align: center; padding: 10px; border-radius: 6px; }
+.ml-verdict.win { color: #c8f5d2; background: rgba(60,140,80,.25); border: 1px solid rgba(143,227,162,.5); }
+.ml-verdict.lose { color: #ffd0c8; background: rgba(140,60,50,.25); border: 1px solid rgba(255,138,122,.5); }
+.ml-end > p { margin: 0; text-align: center; color: var(--ink-dim); font-size: 12px; }
+.ml-spark { width: 100%; height: 70px; background: rgba(0,0,0,.2); border-radius: 4px; }
+.ml-spark polyline { fill: none; stroke: #8fe3a2; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ml-spark .goal { stroke: #e8c46a; stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.ml-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ml-table th, .ml-table td { padding: 3px 4px; border-bottom: 1px solid rgba(255,255,255,.06); text-align: left; vertical-align: top; }
+.ml-states td:not(:first-child), .ml-states th { text-align: right; }
+
+@media (max-width: 700px) {
+  /* Portrait phones: the dock is a bottom sheet. A little shorter than the stock 55% so the map keeps ~300px of
+     tappable hexes on a 375x667 phone, with End turn / Undo pinned to the sheet's bottom edge (the thumb zone) so
+     the core loop never needs a scroll, however far the contract list or the coach pushes the panel. */
+  body[data-game="mainline"] .app-dock.games-dock { height: 48vh; height: 48dvh; }
+  .ml > .ml-actions { order: 50; position: sticky; bottom: 0; z-index: 3; margin: 0 -12px -10px; padding: 8px 12px;
+    background: var(--panel); border-top: 1px solid rgba(201,164,92,.35); flex-wrap: nowrap; }
+  .ml > .ml-actions .g-btn { min-height: 40px; }
+  .ml-year b { font-size: 22px; }
+  .ml-contracts li { padding: 8px 4px; }
+  .ml kbd { display: none; }
+  /* four tabs share the row instead of overflowing it at 375px */
+  .ml-tabs { gap: 2px; }
+  .ml-tabs button { flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 6px 3px; font-size: 12.5px; white-space: nowrap; }
+  .ml-tabs .g-note { display: none; }
+  .ml-coach { padding: 6px 10px 8px; gap: 4px; }
+  .ml-coach p { font-size: 12.5px; line-height: 1.4; }
+  .ml-coach .g-btn { padding: 7px 12px; }
+  .ml-check { min-height: 32px; }
+  .ml-build { scroll-margin-bottom: 64px; } /* index.js scrolls a touch preview into view: clear of the pinned bar */
+  /* end screen: the four buttons in a 2x2 grid pinned to the bottom, so Play again needs no scroll past the tables */
+  .ml-end > .ml-actions { position: sticky; bottom: 0; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    margin: 0 -12px; padding: 8px 12px; background: var(--panel); border-top: 1px solid rgba(201,164,92,.35); }
+  .ml-end > .ml-actions .g-btn { justify-content: center; padding: 8px 6px; }
+  .ml-verdict { font-size: 19px; padding: 8px; }
+  .ml-hz li .g-btn, .ml-hubbtn { padding: 6px 10px; }
+  .ml-hz li { grid-template-columns: 1fr auto; }
+  .ml-hz li > .muted { grid-column: 1; grid-row: 2; font-size: 11px; }
+  .ml-hz li > :last-child { grid-row: 1 / span 2; grid-column: 2; }
+}
+
+/* online boards (only when the site has the multiplayer backend) */
+.ml-boards-link[hidden] { display: none; }
+.ml-boards-link { justify-content: center; }
+.ml-online { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid rgba(201,164,92,.35); border-radius: 6px; background: rgba(0,0,0,.2); }
+.ml-online p { margin: 0; font-size: 12.5px; }
+.ml-submit { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.ml-nick input { margin-left: 6px; width: 140px; background: #121a24; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font: inherit; }
+.ml-err { margin: 0; font-size: 12.5px; }
+.ml-board td:first-child, .ml-board th:first-child { width: 2.2em; color: var(--ink-dim); }
+.ml-board td:last-child, .ml-board th:last-child { text-align: right; }
+.ml-board tr.ml-you td { background: rgba(232,196,106,.14); color: var(--ink); }
+.ml-you-tag { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: #e8c46a; }
+.ml-boards { display: grid; gap: 6px; }
+.ml-boards > .g-row { justify-content: space-between; }
+.ml-boards > .g-row b { font-family: var(--serif); font-size: 17px; }
+.ml-boards p { margin: 0; }
+@media (max-width: 700px) {
+  .ml-nick input { width: 120px; min-height: 34px; }
+  .ml-submit .g-btn { min-height: 40px; }
+}
+
+/* --- versus (vspanel.js) --- */
+.ml-vs-pick { display: grid; gap: 8px; margin-top: 6px; }
+.ml-vs-opts label, .ml-vs-nick { font-size: 12px; color: var(--ink-dim); display: inline-flex; gap: 6px; align-items: center; }
+.ml-vs-nick input { flex: 1; min-width: 0; }
+.ml-vs-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; background: var(--c); box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+.ml-vs-ready { display: contents; }
+.ml-vs-table td:nth-child(1) { width: 18px; color: var(--ink-dim); }
+.ml-vs-table tr.me td { background: rgba(201,164,92,.12); }
+.ml-vs-table td:nth-child(n+3), .ml-vs-table th:nth-child(n+3) { text-align: right; }
+.ml-vs-news ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; display: grid; gap: 3px; }
+.ml-vs-news li.ml-good, .ml-vs-news li.ml-bad { font-weight: 600; }
+.ml-contracts li.rival { opacity: .55; }
+.ml-contracts li.rival .ml-pay { text-decoration: line-through; }
+.ml-vs-lobby { display: grid; gap: 10px; }
+.ml-vs-code { font-family: ui-monospace, monospace; letter-spacing: .12em; color: var(--gold-bright); }
+.ml-vs-link { flex: 1; min-width: 0; font-size: 12px; }
+.ml-vs-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.ml-vs-spark polyline { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; opacity: .8; }
+.ml-vs-spark polyline.me { stroke-width: 2.6; opacity: 1; }
+
+/* Power and fibre (M6) */
+.ml-nets { display: inline-flex; margin: 0 0 6px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.ml-net { background: transparent; border: 0; color: var(--ink-dim); padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.ml-net + .ml-net { border-left: 1px solid var(--line); }
+.ml-net[aria-checked="true"].ml-net-rail { background: rgba(240,138,44,.25); color: #ffd2a4; }
+.ml-net[aria-checked="true"].ml-net-power { background: rgba(255,210,74,.22); color: #ffe7a0; }
+.ml-net[aria-checked="true"].ml-net-fibre { background: rgba(111,227,255,.2); color: #c4f3ff; }
+.ml-kind.power { background: rgba(255,210,74,.2); color: #ffe7a0; }
+.ml-kind.talent { background: rgba(111,227,255,.18); color: #c4f3ff; }
+.ml-util-h { margin: 8px 0 4px; font-family: var(--serif); color: var(--gold); font-size: 13px; display: flex; justify-content: space-between; }
+.ml-daily-btn { margin: 0 0 8px; border-color: #6fe3ff; }
+.ml-daily-btn b { color: #fff6dc; }
