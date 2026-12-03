@@ -28,21 +28,22 @@ def index_html() -> str:
 class CrawlerFilesTest(unittest.TestCase):
     def test_sitemap_lists_the_world_map_earth_and_every_edition(self):
         site = site_address(index_html())
-        editions = json.loads((WEB / "data" / "editions.json").read_text(encoding="utf-8"))["editions"]
+        index = json.loads((WEB / "data" / "editions.json").read_text(encoding="utf-8"))
+        editions = [e for e in index["editions"] if e["id"] != index["default"]]
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
-            self.assertEqual(build_crawler_files(WEB, out), 2 + len(editions))
+            self.assertEqual(build_crawler_files(WEB, out), 3 + len(editions))
             root = ET.parse(out / "sitemap.xml").getroot()
             robots = (out / "robots.txt").read_text(encoding="utf-8")
         locs = [loc.text for loc in root.findall("s:url/s:loc", NS)]
-        self.assertEqual(locs, [site, f"{site}?map=earth", *(f"{site}?country={e['id']}" for e in editions)])
+        self.assertEqual(locs, [site, f"{site}?map=world", f"{site}?map=earth", *(f"{site}?country={e['id']}" for e in editions)])
         self.assertEqual(locs, page_urls(WEB))
         self.assertIn(f"\nSitemap: {site}sitemap.xml\n", robots)
         self.assertRegex(robots, r"(?m)^User-agent: \*\nAllow: /$")
         self.assertNotRegex(robots, r"(?mi)^disallow:", "the map's scripts and data files must stay crawlable")
 
     def test_site_address_is_og_url(self):
-        self.assertEqual(site_address(index_html()), "https://earthciv.org/")
+        self.assertEqual(site_address(index_html()), "https://kvnloo.github.io/usaciv/")
         self.assertEqual(site_address('<meta property="og:url" content="https://example.org/maps/">'),
                          "https://example.org/maps/")
         for bad in ("", '<meta property="og:url" content="https://example.org">',

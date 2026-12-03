@@ -1,11 +1,6 @@
-// The world map as the home page. index.html opts in with <html data-home="world">: the bare address then opens the
-// world map (ext/ports), where any country can be picked, and each built-in edition lives at ?country=<id>
-// (?country=us, ?country=ca). Pages without the attribute (the dev pages, a copy that hosts one edition) open on
-// their default edition as before.
-//
-// With the opt-in, the page opens on the world map unless the address names a built-in edition or its hash carries
-// an edition's state, so an old shared link such as /#city=35620&lens=income still opens the default edition. A
-// ?country= that is not a built-in edition (?country=fr) opens the world map with that country picked.
+// The bare address opens the default edition unless the page opts in with data-home="world".
+// On an edition-first page, ?map=world, a catalog-only hash, or an unbuilt ISO country opens the catalog.
+// ?map=earth and known editions always use the edition renderer. Mixed or edition state hashes stay there too.
 
 import { EDITIONS } from "./edition-index.js";
 
@@ -33,13 +28,14 @@ export function earthUrl(id = null) {
 }
 
 function decide() {
-  if (!WORLD_HOME || OPENS_ON_EARTH || typeof location === "undefined") return { world: false, pick: null };
-  const requested = new URLSearchParams(location.search).get("country");
+  if (OPENS_ON_EARTH || typeof location === "undefined") return { world: false, pick: null };
+  const params = new URLSearchParams(location.search);
+  const requested = params.get("country");
   if (requested && EDITIONS.some((edition) => edition.id === requested)) return { world: false, pick: null };
   const keys = [...new URLSearchParams(location.hash.replace(/^#/, "")).keys()];
   if (keys.some((k) => !WORLD_HASH_KEYS.includes(k))) return { world: false, pick: null };
   const pick = requested && /^[a-z]{2}$/i.test(requested) ? requested.toUpperCase() : null;
-  return { world: true, pick };
+  return { world: WORLD_HOME || params.get("map") === "world" || keys.length > 0 || pick !== null, pick };
 }
 
 const decision = decide();
@@ -51,7 +47,7 @@ export const REQUESTED_PICK = decision.pick;
 /** The address of the world map with the country `iso` picked: where a country without an edition has its maps. */
 export function worldUrl(iso) {
   const target = new URL(location.href);
-  target.search = "";
+  target.search = WORLD_HOME ? "" : "?map=world";
   target.hash = `country=${encodeURIComponent(String(iso).toUpperCase())}`;
   return target.href;
 }
@@ -83,8 +79,8 @@ export function pinEditionInUrl(id) {
 }
 
 /**
- * Give search engines this view's own address: the site's address (index.html's og:url) for the world map, plus
- * ?country=<id> for an edition, as in editionUrl(), or ?map=earth for Earth (`editionId` "earth"). One HTML file
+ * Give search engines this view's own address: the site's address (index.html's og:url) for the default view, plus
+ * ?map=world for the catalog, ?country=<id> for an alternate edition, or ?map=earth for Earth. One HTML file
  * serves every view, so it has no canonical link of its own: a fixed one would call each edition a copy of the
  * world map, and search engines may ignore a canonical link that a script changes. Packaging lists the same
  * addresses in sitemap.xml (pipeline/sitemap.py).
@@ -100,6 +96,7 @@ export function declareCanonical(editionId = null, defaultId = null) {
   url.search = "";
   url.hash = "";
   if (editionId === EARTH.id) url.searchParams.set("map", EARTH.id);
+  else if (!editionId && !WORLD_HOME) url.searchParams.set("map", "world");
   else if (editionId && (WORLD_HOME || editionId !== defaultId)) url.searchParams.set("country", editionId);
   let link = document.head.querySelector('link[rel="canonical"]');
   if (!link) {

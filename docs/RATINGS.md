@@ -211,12 +211,12 @@ that.
 
 ## Setting it up
 
-Once per deployment. earthciv.org's database exists: it is the one `wrangler.toml` names. A copy of this project
-deployed elsewhere makes its own, or drops the `[[d1_databases]]` block and shows no stars. Wrangler needs Node 22.12
-or newer and the login saved by `wrangler login`.
+Optional, once per deployment. This fork has no database binding and shows no stars by default.
+If you enable ratings, create a database for your own Pages project and replace the example project and
+database names below with yours. Wrangler needs Node 22.12 or newer and the login saved by `wrangler login`.
 
 ```sh
-npx --yes wrangler@4.168.0 d1 create earthciv-ratings
+npx --yes wrangler@4.168.0 d1 create your-usaciv-ratings
 ```
 
 It prints a `database_id`. Put it in `wrangler.toml` and commit that:
@@ -224,14 +224,14 @@ It prints a `database_id`. Put it in `wrangler.toml` and commit that:
 ```toml
 [[d1_databases]]
 binding = "RATINGS_DB"
-database_name = "earthciv-ratings"
+database_name = "your-usaciv-ratings"
 database_id = "<the id>"
 ```
 
 Then set the secret and deploy as usual ([DEPLOY.md](DEPLOY.md)); a secret takes effect with the next deployment.
 
 ```sh
-openssl rand -hex 32 | npx --yes wrangler@4.168.0 pages secret put RATINGS_SALT --project-name=usaciv-canada
+openssl rand -hex 32 | npx --yes wrangler@4.168.0 pages secret put RATINGS_SALT --project-name=your-usaciv-project
 ```
 
 `https://<site>/data/ratings.json` then answers `"open": true`, and the stars appear on the maps' cards. If it
@@ -250,7 +250,7 @@ second way to rate the same map. On earthciv.org's project the preview environme
 set. Its deployments show the averages, take no ratings and answer `"open": false, "reason": "closed"`.
 
 ```sh
-printf 1 | npx --yes wrangler@4.168.0 pages secret put RATINGS_CLOSED --project-name=usaciv-canada --env preview
+printf 1 | npx --yes wrangler@4.168.0 pages secret put RATINGS_CLOSED --project-name=your-usaciv-project --env preview
 ```
 
 ## Running it locally
@@ -267,7 +267,7 @@ That serves `web/` with the Function at http://localhost:8788 and keeps a local 
 Every map's count and average:
 
 ```sh
-npx --yes wrangler@4.168.0 d1 execute earthciv-ratings --remote \
+npx --yes wrangler@4.168.0 d1 execute your-usaciv-ratings --remote \
   --command "SELECT port_id, n, ROUND(1.0 * sum / n, 2) AS average FROM totals WHERE n > 0 ORDER BY n DESC"
 ```
 
@@ -287,7 +287,7 @@ made with, so one that should stop taking ratings at once has to be replaced or 
 **Remove ratings**, for example one map's since a given time. The totals follow by themselves:
 
 ```sh
-npx --yes wrangler@4.168.0 d1 execute earthciv-ratings --remote \
+npx --yes wrangler@4.168.0 d1 execute your-usaciv-ratings --remote \
   --command "DELETE FROM ratings WHERE port_id = 'some-map' AND updated_at >= unixepoch('2026-12-01 00:00:00')"
 ```
 

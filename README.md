@@ -1,15 +1,17 @@
-# EarthCiv: real countries as strategy maps, built from public data
+# usaciv: U.S. by default, with EarthCiv editions
 
-**Live: [earthciv.org](https://earthciv.org/)** · [Earth](https://earthciv.org/?map=earth) ·
-[United States](https://earthciv.org/?country=us) · [Canada](https://earthciv.org/?country=ca) ·
-[Malaysia](https://earthciv.org/?country=my) · [Add your map](#add-your-map)
+This fork uses the MIT-licensed [EarthCiv](https://github.com/earthciv/earthciv) engine and data pipeline
+([pinned upstream snapshot](https://github.com/earthciv/earthciv/tree/88ede8d019ce2779e970ce654991c5d2a676c0aa)),
+based on [Andrej Karpathy's original usaciv](https://karpathy.ai/usaciv/). See
+[what changed and what the data aggregator should keep](docs/EARTHCIV_DIFF.md).
+Links to earthciv.org below describe or open the upstream site, not this fork.
 
 ![The lower 48 drawn as a 4X strategy map: painted hex terrain, rivers, state names and bronze city banners](docs/images/hero.jpg)
 
 EarthCiv draws real countries like a turn-based strategy map, from public data: terrain, cities, resources, roads
 and more, with every number traced to its source. It is a visualizer, not a game.
 
-- **It opens on a world map that lists the maps made in this style:** more than 60 maps of more than 50 countries
+- **The world catalog lists the maps made in this style:** more than 60 maps of more than 50 countries
   and territories. More than 50 people built most of them in the day after usaciv was announced. Each of their maps
   carries its author's name and, where its code is on GitHub, a link to the repository. Most of those with a live
   site open inside EarthCiv.
@@ -222,11 +224,11 @@ installing.
 uv run python -m pipeline serve        # http://127.0.0.1:8765
 ```
 
-The page opens on the world map; add `?country=us` or `?country=ca` to the address for an edition. The built data
-(`web/data/`, about 9 MB) is included, so that is all it takes to run it. `web/` is a self-contained static site that
+The page opens on the U.S. edition. Add `?map=earth` for the Earth hex overview, `?map=world` for the
+world catalog, or `?country=ca` / `?country=my` for another edition. The built data in `web/data/` is included. `web/` is a self-contained static site that
 you can upload to any static host (Netlify, S3, GitHub Pages…).
 
-To make a deploy package:
+To make a deploy package ([deployment notes](docs/DEPLOY.md)):
 
 ```bash
 uv run --group harness python -m playwright install chromium-headless-shell  # once
@@ -234,9 +236,9 @@ uv run --group harness python -m pipeline package                            # �
 ```
 
 `usaciv.zip` contains the static site, generated city and lens share pages, `robots.txt`, `sitemap.xml` and
-`usaciv-source.zip` for the in-app help download. If you publish your own copy, change the address `earthciv.org` in
-`web/index.html` (the social-card tags; `og:url` also gives the canonical links, `robots.txt` and the sitemap), in
-`SITE_URL` in `web/js/app/project.js` (printed on share images) and in `web/dev/trailer/storyboard.js`.
+`usaciv-source.zip` for the in-app help download. If you publish your own copy, set the absolute public address in
+`web/index.html` (the social-card tags; `og:url` also gives the canonical links, `robots.txt` and the sitemap), and optionally set
+`SITE_URL` in `web/js/app/project.js` (printed on share images).
 
 To rebuild the data from the original publishers:
 
@@ -321,8 +323,7 @@ showing. What differs between editions comes from the manifest, the text pack or
 `tests/test_editions.py` checks that.
 
 `?country=<id>` opens an edition, and `?map=earth` opens one flown out to [Earth](docs/EARTH.md), the whole map with
-every edition on it. The bare address opens the world map, because `web/index.html` sets `data-home="world"`; a page without that attribute opens
-on its default edition. An old link that has no `?country=`
+every edition on it. The bare address opens the U.S. edition; `?map=world` opens the catalog. An old link that has no `?country=`
 but carries a view in its hash, such as `/#city=35620`, still opens the United States (`data-default-country="us"`).
 
 [docs/EDITIONS.md](docs/EDITIONS.md) specifies the format and lists the steps for adding a country.
@@ -345,7 +346,7 @@ uv run python -m pipeline serve [--port 8765]         # serve web/
 uv run --group harness python -m pipeline package     # usaciv.zip: the site to upload, with the source inside
 uv run python -m unittest discover -s tests           # tests
 uv run --group harness python -m harness record       # record every view of both editions (docs/HARNESS.md)
-uv run python -m harness attach shot.png              # publish screenshots for a pull request (AGENTS.md)
+uv run --group harness python -m harness.earthciv_receipts  # smoke-test US/Earth and capture receipts
 ```
 
 The first eight drive the U.S. pipeline. `--offline` never touches the network: it uses the newest complete cached
@@ -399,7 +400,7 @@ top bar) lists the exact files, URLs, checksums and caveats.
 | Disaster Declarations Summaries | FEMA (OpenFEMA) | Disasters lens |
 | Billion-Dollar Weather and Climate Disasters | NOAA NCEI | Billion-dollar disasters by state |
 
-The world map (the home page, and the **World** button inside an edition) shows every EarthCiv edition and community
+The world map (`?map=world`, or the **World** button inside an edition) shows every EarthCiv edition and community
 map listed in `web/data/ports.json`. Every country can be clicked, on the map, in the list beside it or through its
 search box: its card has a button that opens its map, and its **Demographics**, after a strategy game's demographics
 screen: where the country stands on the ten measures of World Rankings (below), from the World Bank's

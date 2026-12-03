@@ -3,7 +3,7 @@
 // main.js builds for an edition, with the same modes, URL hash and events, and every edition it opens is a page load
 // of ?country=<id>.
 import { createEmitter, createHashState, createModes } from "../../app/api.js";
-import { REQUESTED_PICK } from "../../app/home.js";
+import { REQUESTED_PICK, WORLD_HOME } from "../../app/home.js";
 // Match the edition loader in ext/index.js so both paths use the current atlas and map menu.
 import { install } from "./index.js";
 
@@ -13,6 +13,11 @@ export async function openWorldHome() {
   const search = new URLSearchParams(location.search);
   const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
   let tidy = false;
+  // Keep the catalog address distinct from U.S. home when its hash is cleared.
+  if (!WORLD_HOME && search.get("map") !== "world") {
+    search.set("map", "world");
+    tidy = true;
+  }
   if (REQUESTED_PICK) {
     search.delete("country");
     hash.set("country", REQUESTED_PICK);

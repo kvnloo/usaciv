@@ -4,6 +4,7 @@ import os
 import tempfile
 import time
 import unittest
+from itertools import count
 from pathlib import Path
 from types import ModuleType
 from unittest import mock
@@ -12,7 +13,7 @@ import pipeline.__main__ as cli
 from pipeline.build import BUILDERS, _order
 
 
-def fake(name, requires, produces, run_last=False, file=None, log=None):
+def fake(name, requires, produces, run_last=False, file=None, log=None, stamp=None):
     m = ModuleType(name)
     m.REQUIRES, m.PRODUCES = requires, produces
     if run_last:
@@ -26,6 +27,9 @@ def fake(name, requires, produces, run_last=False, file=None, log=None):
             p = cli.output_path(out)
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("{}")
+            if stamp is not None:
+                t = stamp()
+                os.utime(p, (t, t))
 
     m.build = build
     return m
@@ -67,11 +71,12 @@ class PlanningTest(unittest.TestCase):
         (code / "a.py").write_text("from .helper import X\n")
         (code / "b.py").write_text("import json\n")
         (code / "c.py").write_text("from . import helper\n")
+        stamp = count(int(time.time()) + 500).__next__
         mods = {
-            "c": fake("c", ["_b", "src2"], ["c.json"], file=code / "c.py", log=self.log),
-            "cat": fake("cat", [], ["sources.json"], run_last=True, file=code / "b.py", log=self.log),
-            "a": fake("a", ["src1"], ["_a", "a.json"], file=code / "a.py", log=self.log),
-            "b": fake("b", ["_a"], ["_b"], file=code / "b.py", log=self.log),
+            "c": fake("c", ["_b", "src2"], ["c.json"], file=code / "c.py", log=self.log, stamp=stamp),
+            "cat": fake("cat", [], ["sources.json"], run_last=True, file=code / "b.py", log=self.log, stamp=stamp),
+            "a": fake("a", ["src1"], ["_a", "a.json"], file=code / "a.py", log=self.log, stamp=stamp),
+            "b": fake("b", ["_a"], ["_b"], file=code / "b.py", log=self.log, stamp=stamp),
         }
         self.builders = {n: mods[n] for n in _order(mods)}
         self.code = code
@@ -121,10 +126,10 @@ class PlanningTest(unittest.TestCase):
         self.assertEqual(self._build(), ["cat"], "up to date; RUN_LAST always runs")
         self.assertEqual(self._build(force=True), ["a", "b", "c", "cat"])
 
-        self._touch(cli.output_path("src2"), +50)  # newer input for c only
+        self._touch(cli.output_path("src2"), +1000)  # newer input for c only
         self.assertEqual(self._build(), ["c", "cat"])
 
-        os.utime(self.code / "helper.py", (time.time() + 100, time.time() + 100))  # helper changed → a and c
+        os.utime(self.code / "helper.py", (time.time() + 2000, time.time() + 2000))  # helper changed → a and c
         self.assertEqual(self._build(), ["a", "b", "c", "cat"], "a's new _a makes b stale, b's _b makes c stale")
 
         cli.output_path("c.json").unlink()  # missing output

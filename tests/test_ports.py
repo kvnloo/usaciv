@@ -120,14 +120,14 @@ class PortsCatalogTest(unittest.TestCase):
 
 
 class WorldHomeTest(unittest.TestCase):
-    """The deployed page opens on the world map; the editions live at ?country=<id>."""
+    """The deployed page opens on the default edition; the catalog is opt-in."""
 
     def read(self, *parts):
         return (ROOT.joinpath("web", *parts)).read_text(encoding="utf-8")
 
-    def test_index_opens_on_the_world_map(self):
+    def test_index_opens_on_the_us_edition(self):
         html = self.read("index.html")
-        self.assertIn('data-home="world"', html)
+        self.assertNotIn('data-home="world"', html)
         # The default edition stays declared: old links without ?country= (/#city=…) still open it.
         self.assertIn('data-default-country="us"', html)
         self.assertIn('<script type="module" src="js/boot.js"></script>', html)
@@ -144,7 +144,7 @@ class WorldHomeTest(unittest.TestCase):
         # the world map never opens there.
         self.assertNotIn("OPENS_ON_EARTH", boot)
         home = self.read("js", "app", "home.js")
-        self.assertIn("if (!WORLD_HOME || OPENS_ON_EARTH || typeof location === \"undefined\") return { world: false, pick: null };", home)
+        self.assertIn("if (OPENS_ON_EARTH || typeof location === \"undefined\") return { world: false, pick: null };", home)
 
     def test_only_the_world_views_own_hash_keys_keep_the_home_page(self):
         home = self.read("js", "app", "home.js")

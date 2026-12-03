@@ -28,10 +28,11 @@ A difference between two editions comes from one of three places:
 
 ## Choosing the edition
 
-`?country=<id>` opens any edition in `editions.json`. The main page opens on the world map, and legacy links with
-edition state in the hash (such as `/#city=35620`) open the default edition. Links from the main page always carry
-`?country=<id>` for an edition. Pages without `data-home="world"` open on their default edition, determined by
-`data-default-country`, then `default` in `editions.json`, then the first edition listed.
+The bare address opens the default edition, determined by `data-default-country`, then `default` in
+`editions.json`, then the first edition listed. `?country=<id>` opens any edition. Legacy edition hashes
+(such as `/#city=35620`) still open the default edition. The Earth overview is at `?map=earth`, and the world
+catalog is at `?map=world`. Catalog-only hashes (such as `/#ports=all`) and non-edition ISO country codes
+(such as `?country=fr`) continue to open the catalog.
 
 ## editions.json
 

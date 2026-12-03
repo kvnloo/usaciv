@@ -1,32 +1,27 @@
 <!doctype html>
-<html lang="en" data-default-country="us" data-home="world">
+<html lang="en" data-default-country="us">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>EarthCiv — The real world, mapped like a strategy game</title>
+  <title>usaciv — the United States as a strategy map</title>
   <meta name="description" content="Explore every country in the world atlas, discover community-made maps, and see real cities, terrain, and economies through the lens of a strategy game.">
   <meta name="theme-color" content="#131e2a">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='31' fill='%23120d06'/%3E%3Ccircle cx='32' cy='32' r='29' fill='%23c9a45c'/%3E%3Ccircle cx='32' cy='32' r='24' fill='%232a4d8f'/%3E%3Cpath fill='%23f8f0d8' d='M32 14l4.9 11.3 12.2 1.1-9.3 8.1 2.8 12-10.6-6.4-10.6 6.4 2.8-12-9.3-8.1 12.2-1.1z'/%3E%3C/svg%3E">
-  <!-- This deployment opens on the world map (data-home="world": js/app/home.js, js/ext/ports/), where any country can
-       be clicked. The editions live at ?country=us and ?country=ca; data-default-country names the edition that old
-       links without ?country= (such as /#city=35620) still open (js/app/edition-index.js). Without data-home the page opens
-       on that edition. The deployment build also adds public preview pages for shared map views.
-       No canonical link here: this one file serves every view, so app/home.js gives each view its own (og:url for the
-       world map, ?country=<id> for an edition), and the build writes robots.txt and sitemap.xml from og:url too. -->
+  <!-- U.S. opens by default. Set these absolute social URLs to your deployment address. -->
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="EarthCiv">
-  <meta property="og:title" content="EarthCiv — The real world, mapped like a strategy game">
+  <meta property="og:site_name" content="usaciv">
+  <meta property="og:title" content="usaciv — the United States as a strategy map">
   <meta property="og:description" content="Explore every country in the world atlas, discover community-made maps, and see real cities, terrain, and economies through the lens of a strategy game.">
-  <meta property="og:url" content="https://earthciv.org/">
-  <meta property="og:image" content="https://earthciv.org/og-world.jpg">
+  <meta property="og:url" content="https://kvnloo.github.io/usaciv/">
+  <meta property="og:image" content="https://kvnloo.github.io/usaciv/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="The EarthCiv world atlas with country borders and markers for community maps">
+  <meta property="og:image:alt" content="Hex map of the contiguous United States with city banners">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="EarthCiv — The real world, mapped like a strategy game">
+  <meta name="twitter:title" content="usaciv — the United States as a strategy map">
   <meta name="twitter:description" content="Explore every country in the world atlas and discover strategy-game maps built from real-world data.">
-  <meta name="twitter:image" content="https://earthciv.org/og-world.jpg">
-  <meta name="twitter:image:alt" content="The EarthCiv world atlas with country borders and markers for community maps">
+  <meta name="twitter:image" content="https://kvnloo.github.io/usaciv/og-image.png">
+  <meta name="twitter:image:alt" content="Hex map of the contiguous United States with city banners">
   <link rel="stylesheet" href="css/style.css?v=20261201a">
 </head>
 <body>
