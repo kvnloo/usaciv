@@ -832,3 +832,52 @@ when renaming a field in those files.
 
 **Lenses.** Legend ticks print numbers only (plus short units: %, $, min, /km²); a longer `unit` is printed once under
 the ticks, so keep `unit` a plain phrase ("adherents per 100 residents"), not part of the number. `lens.note` is shown in the legend; `format: "category"` lenses get a swatch legend (see lenses.json).
+
+## campaign.json
+
+Optional, lazy-loaded when opening the Campaign. Version 1 contains a content ID, source vintages,
+county rows aligned to their explicit column list, state inputs, and a year-indexed disaster tape.
+The committed snapshot uses 3,109 contiguous U.S. county equivalents and 25 complete overlapping
+years (2000–2024). Alaska, Hawaii and territories are outside the map. This is a strategy-game model,
+not a forecast, transmission study or fiscal estimate.
+
+- **GDP and treasury:** BEA county all-industry GDP (CAGDP2, 2025 in the snapshot). When BEA reports combined
+  areas rather than both FIPS separately, remaining state GDP is allocated among missing rows by population
+  × median income. A unit of Gold represents $1 billion. Annual tax receipts are realized output × the
+  chosen rate (5–30%); services cost 12.5% of potential GDP. Higher taxes lower the next year's base growth.
+- **Grid:** EIA-860M state net summer MW by fuel includes plants below the existing resource-icon cutoff.
+  Gameplay derates capacity by fuel and excludes storage from firm generation. Each county requests
+  1.4 kW per resident plus 13 MW per $1B GDP. Plants dispatch into state pools, with up to 65% of spare
+  capacity offered to directly adjacent deficit pools; this is a hex-border proxy, not observed lines.
+  Unserved demand lowers local realized GDP. A paid grid order adds 10 GW firm capacity to that pool
+  before the resolution.
+- **Replay:** A seeded shuffle draws complete historic years without replacement. NOAA NCEI's
+  [final archived national event list](https://doi.org/10.25921/stkw-7w73) supplies documented event
+  names, dates, frequencies and CPI-adjusted damage. Its CSV has no per-event footprints: the game
+  uses its costs nationally for relief and does not invent local NOAA coordinates. OpenFEMA major-disaster
+  declarations from the same historical year provide exact declared areas for the local yield penalty.
+  Statewide designations are modeled at state scale; Connecticut uses the existing planning-region
+  crosswalk. The next tape is shown one turn before resolution; crisis readiness halves simulated
+  local losses and the modeled relief bill, at a fixed annual cost.
+- **Migration:** Census PEP vintage 2025 state components, averaged across full years (2021–2025), set
+  annual domestic departures and international arrivals. Jobs (ACS metro employed per resident, falling
+  back to state), county household income, historical domestic migration, grid reliability and disaster
+  loss weight the destinations. Domestic moves conserve modeled population. No births or deaths are
+  modeled. Migration changes next year's county GDP and electricity demand.
+- **Persistence:** Local storage and downloadable JSON use a versioned seed/order log and store the
+  current draft policy. Import replays validated orders against the exact content ID; corrupt or
+  incompatible files are rejected. Regenerating the dataset can invalidate existing saves.
+
+The simgrammar mechanics catalog by Yohei Nakajima ([simgrammar](https://simgrammar.com), CC BY 4.0)
+is credited for the mechanic terminology. The campaign uses no third-party game code.
+
+With the shipped baseline map files, refresh the replay snapshot without rebuilding terrain:
+
+```sh
+uv run python -m pipeline fetch bea_gdp eia_860m pep_population fema_declarations noaa_replay
+uv run python -m pipeline process bea_gdp eia_860m pep_population fema_declarations noaa_replay
+uv run python -m pipeline build campaign --force
+```
+
+For a complete source-data rebuild, `pipeline build campaign --deps` includes the upstream map/data
+builders once all required sources have been fetched and processed.

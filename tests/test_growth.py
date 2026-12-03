@@ -103,6 +103,11 @@ class PepSourceTest(SourceTestCase):
                   "010,0,0,00,United States,1," + ",".join(str(v) for v in PEP["nation"]) + ",0",
                   "020,1,0,00,Northeast Region,1,1,1,1,1,1,1,0"]
         states += [f"040,1,1,{i:02d},State {i},1,{1000 + i},{1100 + i},1,1,1,{1200 + i},0" for i in range(1, 57)]
+        # PEP reports a partial April–July value for 2020; only full years
+        # belong in the campaign's migration averages.
+        states[0] += "," + ",".join(f"{key}{y}" for key in ("DOMESTICMIG", "INTERNATIONALMIG") for y in YEARS)
+        for i in range(1, len(states)):
+            states[i] += ",999,-1,-2,-3,-4,-5,999,1,2,3,4,5"
         cbsa = [f"CBSA,MDIV,STCOU,NAME,LSAD,ESTIMATESBASE2020,{cols},NPOPCHG2020",
                 '16980,,,"Chicago-Naperville-Elgin, IL-IN",Metropolitan Statistical Area,1,'
                 + ",".join(str(v) for v in PEP["cbsa"]["16980"]["pop"]) + ",0",
@@ -122,6 +127,8 @@ class PepSourceTest(SourceTestCase):
         self.assertEqual(out["years"], YEARS)
         self.assertEqual(out["nation"], PEP["nation"])
         self.assertEqual(out["states"]["06"], [1006, 1106, 1, 1, 1, 1206])
+        self.assertEqual(out["migration"]["06"], {"domestic": [-1, -2, -3, -4, -5],
+                                                   "international": [1, 2, 3, 4, 5]})
         chi = out["cbsa"]["16980"]
         self.assertEqual(chi["pop"], PEP["cbsa"]["16980"]["pop"])
         self.assertEqual(chi["counties"], ["17031", "18089"])  # counties under its divisions; no division rows

@@ -12,7 +12,7 @@ import pipeline.__main__ as cli
 from pipeline.build import BUILDERS, _order
 
 
-def fake(name, requires, produces, run_last=False, file=None, log=None):
+def fake(name, requires, produces, run_last=False, file=None, log=None, stamp=None):
     m = ModuleType(name)
     m.REQUIRES, m.PRODUCES = requires, produces
     if run_last:
@@ -26,6 +26,9 @@ def fake(name, requires, produces, run_last=False, file=None, log=None):
             p = cli.output_path(out)
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("{}")
+            if stamp is not None:
+                t = next(stamp)
+                os.utime(p, (t, t))
 
     m.build = build
     return m
@@ -67,11 +70,15 @@ class PlanningTest(unittest.TestCase):
         (code / "a.py").write_text("from .helper import X\n")
         (code / "b.py").write_text("import json\n")
         (code / "c.py").write_text("from . import helper\n")
+        # Some filesystems give adjacent writes the same mtime. The fixture
+        # needs ordered output timestamps to test propagation rather than tie behavior.
+        now = time.time()
+        stamp = (now + i for i in range(1, 40))
         mods = {
-            "c": fake("c", ["_b", "src2"], ["c.json"], file=code / "c.py", log=self.log),
-            "cat": fake("cat", [], ["sources.json"], run_last=True, file=code / "b.py", log=self.log),
-            "a": fake("a", ["src1"], ["_a", "a.json"], file=code / "a.py", log=self.log),
-            "b": fake("b", ["_a"], ["_b"], file=code / "b.py", log=self.log),
+            "c": fake("c", ["_b", "src2"], ["c.json"], file=code / "c.py", log=self.log, stamp=stamp),
+            "cat": fake("cat", [], ["sources.json"], run_last=True, file=code / "b.py", log=self.log, stamp=stamp),
+            "a": fake("a", ["src1"], ["_a", "a.json"], file=code / "a.py", log=self.log, stamp=stamp),
+            "b": fake("b", ["_a"], ["_b"], file=code / "b.py", log=self.log, stamp=stamp),
         }
         self.builders = {n: mods[n] for n in _order(mods)}
         self.code = code

@@ -19,6 +19,7 @@ import { resourceFilterSig, layerActive, layerError, Z as LAYER_Z } from "./rend
 import { installExtensions } from "./ext/index.js";
 import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
+import { installCampaign } from "./game/ui.js";
 
 const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
 
@@ -1267,6 +1268,7 @@ async function main() {
   requestAnimationFrame(() => setTimeout(kickEager, 0));
   setTimeout(kickEager, 400);
   // Extensions load after the first frame is on its way; a missing extension folder is fine.
+  installCampaign(app);
   installExtensions(app);
 }
 
