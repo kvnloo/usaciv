@@ -7,3 +7,8 @@ dependencies = []  # standard library only, on purpose
 
 [tool.uv]
 package = false
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4.26.0",
+]

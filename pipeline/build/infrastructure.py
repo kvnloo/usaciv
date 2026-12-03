@@ -364,10 +364,10 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         return out
     if doc["version"] != 1:
         out.append(("FAIL", f"infrastructure.json version {doc['version']!r} (expected 1)"))
-    wpath = Path(web_dir) / "world.json"
+    wpath = Path(web_dir) / "terrain-grid.json"
     world = json.loads(wpath.read_text()) if wpath.exists() else None
     if not world or "grid" not in world:
-        return out + [("NOTE", "infrastructure.json: world.json unavailable, cell checks skipped")]
+        return out + [("NOTE", "infrastructure.json: terrain-grid.json unavailable, cell checks skipped")]
     grid = _neighbours(world["grid"])
     owner = world.get("owner") or []
     n = grid.size

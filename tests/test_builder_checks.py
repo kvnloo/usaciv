@@ -64,7 +64,7 @@ class BuilderChecksTest(unittest.TestCase):
 
     def test_runs_even_when_world_is_unusable(self):
         web, interim = dataset()
-        web["world.json"] = None
+        web["terrain-grid.json"] = None
         rep = self.run_with([("demo", lambda wd: [("NOTE", "ran")])], web, interim)
         self.assertIn(("NOTE", "demo: ran"), rep.lines)
 

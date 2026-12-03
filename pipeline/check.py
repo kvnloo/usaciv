@@ -36,7 +36,7 @@ CONSERVATION_TOLERANCE = 0.005
 LENS_NULL_WARN = 0.05  # share of US cells with a null lens value
 CONUS_EXCLUDE = {"02", "15", "60", "66", "69", "72", "78"}  # AK, HI, territories
 
-REQUIRED = ["world.json", "cities.json", "states.json", "nation.json", "lenses.json", "sources.json"]
+REQUIRED = ["terrain-grid.json", "cities.json", "states.json", "nation.json", "lenses.json", "sources.json"]
 OPTIONAL = ["resources.json", "counties.json"]
 
 WATER_IDS = range(0, 4)
@@ -147,94 +147,94 @@ def check_cells(r: Report, name: str, arr, n: int, lo=None, hi=None, *, kind="in
 
 
 def check_world(r: Report, w) -> dict | None:
-    """Validate world.json. Returns a small context (n, owner, states, …) for the other checks, or None."""
+    """Validate terrain-grid.json. Returns a small context (n, owner, states, …) for the other checks, or None."""
     if not isinstance(w, dict):
-        r.fail("world.json: not an object")
+        r.fail("terrain-grid.json: not an object")
         return None
     fails_before = r.count("FAIL")
     if w.get("version") != 2:
-        r.fail(f"world.json: version is {w.get('version')!r}, expected 2 (still v1?)")
-    if not need_keys(r, "world.json grid", w.get("grid"), ["radius", "cols", "rows"]):
+        r.fail(f"terrain-grid.json: version is {w.get('version')!r}, expected 2 (still v1?)")
+    if not need_keys(r, "terrain-grid.json grid", w.get("grid"), ["radius", "cols", "rows"]):
         return None
     g = w["grid"]
     if not (is_num(g["radius"]) and g["radius"] > 0 and is_int(g["cols"]) and is_int(g["rows"]) and g["cols"] > 0 and g["rows"] > 0):
-        r.fail(f"world.json grid: bad values {g}")
+        r.fail(f"terrain-grid.json grid: bad values {g}")
         return None
     n = g["cols"] * g["rows"]
-    need_keys(r, "world.json", w, ["width", "height", "margin", "owner", "county", "elev", "water", "relief", "cover", "pct", "tables", "states", "counties", "rivers"])
+    need_keys(r, "terrain-grid.json", w, ["width", "height", "margin", "owner", "county", "elev", "water", "relief", "cover", "pct", "tables", "states", "counties", "rivers"])
     for k in ("width", "height", "margin"):
         if k in w and not is_num(w[k]):
-            r.fail(f"world.json {k}: not a number ({w[k]!r})")
+            r.fail(f"terrain-grid.json {k}: not a number ({w[k]!r})")
 
     states, counties = w.get("states") or [], w.get("counties") or []
     if not all(isinstance(s, dict) and {"fips", "abbr", "name"} <= s.keys() for s in states):
-        r.fail("world.json states: every entry needs fips, abbr, name")
+        r.fail("terrain-grid.json states: every entry needs fips, abbr, name")
     if not all(isinstance(c, dict) and {"geoid", "name"} <= c.keys() for c in counties):
-        r.fail("world.json counties: every entry needs geoid, name")
+        r.fail("terrain-grid.json counties: every entry needs geoid, name")
 
     ok = True
     owner = w.get("owner")
-    ok &= check_cells(r, "world.json owner", owner, n, -2, len(states) - 1)
-    ok &= check_cells(r, "world.json county", w.get("county"), n, -1, len(counties) - 1)
-    ok &= check_cells(r, "world.json elev", w.get("elev"), n)
+    ok &= check_cells(r, "terrain-grid.json owner", owner, n, -2, len(states) - 1)
+    ok &= check_cells(r, "terrain-grid.json county", w.get("county"), n, -1, len(counties) - 1)
+    ok &= check_cells(r, "terrain-grid.json elev", w.get("elev"), n)
     if "elev_max" in w:
-        ok &= check_cells(r, "world.json elev_max", w["elev_max"], n, 0, 9000)
+        ok &= check_cells(r, "terrain-grid.json elev_max", w["elev_max"], n, 0, 9000)
     water = w.get("water")
     if "water" in w:
-        ok &= check_cells(r, "world.json water", water, n, 0, 3)
+        ok &= check_cells(r, "terrain-grid.json water", water, n, 0, 3)
     if "relief" in w:
-        ok &= check_cells(r, "world.json relief", w["relief"], n, 0, 3)
+        ok &= check_cells(r, "terrain-grid.json relief", w["relief"], n, 0, 3)
     if "cover" in w:
-        ok &= check_cells(r, "world.json cover", w["cover"], n, 0, len(COVER_KEYS) - 1)
+        ok &= check_cells(r, "terrain-grid.json cover", w["cover"], n, 0, len(COVER_KEYS) - 1)
     owner_ok = isinstance(owner, list) and len(owner) == n and all(is_int(v) for v in owner)
 
     if owner_ok and isinstance(water, list) and len(water) == n:
         wet_land = sum(1 for o, wt in zip(owner, water) if o != -1 and wt != 0)
         dry_water = sum(1 for o, wt in zip(owner, water) if o == -1 and wt == 0)
         if wet_land or dry_water:
-            r.warn(f"world.json: owner/water disagree on {wet_land} land cells with water>0 and {dry_water} water cells with water=0")
+            r.warn(f"terrain-grid.json: owner/water disagree on {wet_land} land cells with water>0 and {dry_water} water cells with water=0")
         if isinstance(w.get("relief"), list) and len(w["relief"]) == n:
             bad = sum(1 for wt, rl in zip(water, w["relief"]) if is_int(wt) and wt != 0 and rl != 0)
             if bad:
-                r.fail(f"world.json relief: {bad} water cells have relief != 0")
+                r.fail(f"terrain-grid.json relief: {bad} water cells have relief != 0")
         elev = w.get("elev")
         if isinstance(elev, list) and len(elev) == n:
             high = [i for i, (wt, e) in enumerate(zip(water, elev)) if is_int(wt) and wt != 0 and is_num(e) and e > 0]
             if high:
-                r.fail(f"world.json elev: {len(high)} water cells have elev > 0 (water elev is mean depth, <= 0; cells {_sample(high)})")
+                r.fail(f"terrain-grid.json elev: {len(high)} water cells have elev > 0 (water elev is mean depth, <= 0; cells {_sample(high)})")
 
     pct = w.get("pct")
     if "pct" in w:
-        if need_keys(r, "world.json pct", pct, PCT_KEYS):
+        if need_keys(r, "terrain-grid.json pct", pct, PCT_KEYS):
             for k in PCT_KEYS:
-                ok &= check_cells(r, f"world.json pct.{k}", pct[k], n, 0, 100)
+                ok &= check_cells(r, f"terrain-grid.json pct.{k}", pct[k], n, 0, 100)
             if owner_ok and all(isinstance(pct[k], list) and len(pct[k]) == n for k in PCT_KEYS):
                 over = [i for i in range(n) if sum(pct[k][i] or 0 for k in PCT_KEYS if is_num(pct[k][i])) > 100 + len(PCT_KEYS)]
                 outside = [i for i in range(n) if owner[i] < 0 and any(pct[k][i] for k in PCT_KEYS)]
                 if over:
-                    r.fail(f"world.json pct: {len(over)} cells sum above 100% (cells {_sample(over)})")
+                    r.fail(f"terrain-grid.json pct: {len(over)} cells sum above 100% (cells {_sample(over)})")
                 if outside:
-                    r.fail(f"world.json pct: {len(outside)} non-US cells have non-zero land-cover shares (must be 0)")
+                    r.fail(f"terrain-grid.json pct: {len(outside)} non-US cells have non-zero land-cover shares (must be 0)")
 
     tables = w.get("tables")
-    if "tables" in w and need_keys(r, "world.json tables", tables, ["water", "relief", "cover"]):
+    if "tables" in w and need_keys(r, "terrain-grid.json tables", tables, ["water", "relief", "cover"]):
         for t, ids in (("water", WATER_IDS), ("relief", RELIEF_IDS)):
             got = sorted(e.get("id") for e in tables[t] if isinstance(e, dict))
             if got != list(ids) or not all("name" in e for e in tables[t]):
-                r.fail(f"world.json tables.{t}: expected ids {list(ids)} with names, got {got}")
+                r.fail(f"terrain-grid.json tables.{t}: expected ids {list(ids)} with names, got {got}")
         bad = [e for e in tables["cover"] if not isinstance(e, dict) or not is_int(e.get("id")) or not 0 <= e["id"] < len(COVER_KEYS)
                or e.get("key") != COVER_KEYS[e["id"]] or "name" not in e or (e["id"] and not COLOR.match(str(e.get("color", ""))))]
         if bad:
-            r.fail(f"world.json tables.cover: {len(bad)} entries don't match the fixed cover ids/keys or lack name/color: {_sample(bad, 2)}")
+            r.fail(f"terrain-grid.json tables.cover: {len(bad)} entries don't match the fixed cover ids/keys or lack name/color: {_sample(bad, 2)}")
 
     rivers = w.get("rivers") or []
     bad = [i for i, rv in enumerate(rivers) if not isinstance(rv, dict) or not {"name", "rank", "pts"} <= rv.keys()
            or not is_int(rv["rank"]) or not isinstance(rv["pts"], list) or len(rv["pts"]) < 4 or len(rv["pts"]) % 2 or not all(is_num(v) for v in rv["pts"])]
     if bad:
-        r.fail(f"world.json rivers: {len(bad)} malformed (need name, int rank, pts=[x0,y0,x1,y1,…])")
+        r.fail(f"terrain-grid.json rivers: {len(bad)} malformed (need name, int rank, pts=[x0,y0,x1,y1,…])")
 
     if ok and r.count("FAIL") == fails_before:
-        r.ok(f"world.json: {g['cols']}×{g['rows']} grid, {len(states)} states, {len(counties)} counties, {len(rivers)} rivers")
+        r.ok(f"terrain-grid.json: {g['cols']}×{g['rows']} grid, {len(states)} states, {len(counties)} counties, {len(rivers)} rivers")
     return {
         "n": n, "grid": g, "owner": owner if owner_ok else None, "states": states, "counties": counties,
         "width": w.get("width"), "height": w.get("height"), "rivers": rivers,
@@ -328,7 +328,7 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> 
         if not isinstance(c.get("states"), list) or not c.get("states"):
             r.fail(f"{what}: states must be a non-empty list")
         elif abbrs is not None and not set(c["states"]) <= abbrs:
-            r.fail(f"{what}: states {sorted(set(map(str, c['states'])) - abbrs)} are not world.json state abbrs")
+            r.fail(f"{what}: states {sorted(set(map(str, c['states'])) - abbrs)} are not terrain-grid.json state abbrs")
         if not (isinstance(c.get("metro"), bool) and isinstance(c.get("capital"), bool)):
             r.fail(f"{what}: metro and capital must be true/false")
         _check_econ(r, what, c, yield_keys)
@@ -396,7 +396,7 @@ def check_states(r: Report, states, ctx: dict | None, yield_keys=YIELD_KEYS) -> 
         return
     fails_before = r.count("FAIL")
     if ctx and [s.get("fips") for s in states] != [s.get("fips") for s in ctx["states"]]:
-        r.fail("states.json: not in the same order (fips) as world.json states")
+        r.fail("states.json: not in the same order (fips) as terrain-grid.json states")
     for s in states:
         what = f"states.json {s.get('abbr') if isinstance(s, dict) else s!r}"
         if not need_keys(r, what, s, ["fips", "abbr", "name", "ranks"] + ECON_KEYS):
@@ -583,7 +583,7 @@ def check_resources(r: Report, doc, ctx: dict | None, source_ids: set | None, ci
     if bad_shape:
         r.fail(f"resources.json: {bad_shape} items malformed (need type, name, x, y, cell, value number|null, detail, state, cbsa)")
     if bad_place:
-        r.fail(f"resources.json: {bad_place} items with a state that is not a world.json abbr or a cbsa that is not a cities.json id")
+        r.fail(f"resources.json: {bad_place} items with a state that is not a terrain-grid.json abbr or a cbsa that is not a cities.json id")
     _check_resource_summary(r, doc.get("summary"), types, [it for it in doc["items"] if isinstance(it, dict)])
     if bad_type:
         r.fail(f"resources.json: items with unknown types {dict(bad_type)}")
@@ -679,7 +679,7 @@ def check_counties(r: Report, doc, ctx: dict | None, city_ids: set | None) -> No
     if ctx and ctx["counties"]:
         want = [c.get("geoid") for c in ctx["counties"] if isinstance(c, dict)]
         if [row[cols.index("geoid")] for row in rows] != want:
-            r.fail("counties.json: rows must be world.json counties, in the same order")
+            r.fail("counties.json: rows must be terrain-grid.json counties, in the same order")
     if r.count("FAIL") == fails_before:
         r.ok(f"counties.json: {len(rows)} counties × {len(cols)} columns ({doc['vintage']})")
 
@@ -967,7 +967,7 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     r.section("contracts (docs/DATA_CONTRACTS.md v2)")
     docs = {name: _load(r, web_dir, name, True) for name in REQUIRED}
     docs.update({name: _load(r, web_dir, name, False) for name in OPTIONAL})
-    ctx = check_world(r, docs["world.json"]) if docs["world.json"] is not None else None
+    ctx = check_world(r, docs["terrain-grid.json"]) if docs["terrain-grid.json"] is not None else None
     source_ids = check_sources(r, docs["sources.json"]) if docs["sources.json"] is not None else None
     yield_keys = check_nation(r, docs["nation.json"]) if docs["nation.json"] is not None else YIELD_KEYS
     city_ids = None
@@ -987,7 +987,7 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
 
     r.section("data quality")
     if ctx is None:
-        r.note("world.json unusable; skipping the data-quality report")
+        r.note("terrain-grid.json unusable; skipping the data-quality report")
         run_builder_checks(r, web_dir, builder_checks_)
         return r
     wi = _interim(interim_dir, "_world")

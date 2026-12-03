@@ -33,7 +33,7 @@ from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, load_interim_payload, write_web
 
-REQUIRES = ["bls_qcew", "ipeds", "_world", "cities.json", "world.json"]
+REQUIRES = ["bls_qcew", "ipeds", "_world", "cities.json", "terrain-grid.json"]
 PRODUCES = ["districts.json"]
 
 MIN_LQ = 1.25
@@ -343,7 +343,7 @@ def build() -> None:
     q = payload["data"]
     world_i = load_interim("_world")
     cities = json.loads((WEB_DATA / "cities.json").read_text())
-    world = json.loads((WEB_DATA / "world.json").read_text())
+    world = json.loads((WEB_DATA / "terrain-grid.json").read_text())
     m = Metrics(q)
     titles = q["codes"]
     wet = wet_cities(cities, world_i, world)

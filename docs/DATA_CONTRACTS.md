@@ -14,7 +14,7 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
   They run in dependency order. Interims made by builders start with `_`. Helpers without `build()` (e.g. `yields.py`) are fine.
 * The **`_world` interim** (made by `world`) holds: `grid`, `projection` (`MapProjection` kwargs), `owner`, `county`,
   `county_samples` (7 county indices per US cell, `[]` for other cells; sample 0 = centre), `states` (fips list, same order as
-  world.json states), `counties` (geoid list), `water`, `cover`, `pct` (same as world.json). Builders that need to know whether a
+  terrain-grid.json states), `counties` (geoid list), `water`, `cover`, `pct` (same as terrain-grid.json). Builders that need to know whether a
   cell is land must use `owner[cell] >= 0`.
 * Python is **standard library only**. Downloads go through `Source.download()` (or `Source.download_prefix()` for the
   leading block of a big sorted file), which cache them and record provenance in `data/raw/<id>/manifest.json`;
@@ -26,7 +26,7 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
   checks", each line prefixed with the module name), so a new builder never edits `pipeline/check.py`. Rules: read only
   `web_dir` (tests point it at a tiny synthetic dataset); report a **missing output as a NOTE** (never WARN/FAIL: the unit
   tests run every discovered check against a dataset without your files); a check that raises is reported as a FAIL.
-  Validate your file's shape against this document (keys, types, null rules, cell ranges against world.json) and add a
+  Validate your file's shape against this document (keys, types, null rules, cell ranges against terrain-grid.json) and add a
   short data-quality summary (counts, coverage) as PASS/NOTE lines.
 * **ACS interims.** `acs_1yr` keeps every estimate line (`<TABLE>_<line>`, e.g. `C24010_007`) of its tables for the nation
   (`geos["0100000US"]`), the states (`geos["0400000USss"]`) and every CBSA (`cbsa["<5-digit code>"]`): `b01003 c24030 b19025
@@ -37,7 +37,7 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
   those keys (treat as null). `acs_5yr` (`geos["0500000USsscc"]`, counties) adds `b21001` (veterans: `B21001_001` civilian
   population 18+, `_002` veterans) and `b23025` (`B23025_001` population 16+, `_006` in the armed forces, by residence).
 
-## world.json
+## terrain-grid.json
 
 ```jsonc
 {
@@ -138,7 +138,7 @@ Currently every city, every state and the nation have a rate. `check` fails if a
 
 ## states.json
 
-A list in the same order as world.json `states`, each with the same economic fields as a city (`population`, `employed`,
+A list in the same order as terrain-grid.json `states`, each with the same economic fields as a city (`population`, `employed`,
 `yields`, `jobs`, medians, `unemployment`, `rent_burden`, `gdp`, …) plus `fips`, `abbr`, `name`,
 `growth`/`growth_years` (as above), `ranks: {yieldKey: 1..49}` (1 = largest), and `label: {x, y, angle, size}` (null
 for a state without hexes, i.e. DC). `label` is an optional suggested anchor for the big state name: `angle` in degrees
@@ -157,8 +157,8 @@ Also, per state:
            "note": "Only the mapped sites in resources.json ... not the state's total capacity."}
 ```
 
-* **`land`**: land-cover shares as **0..1 fractions**: the mean of world.json `pct` over the state's cells
-  (`owner == index`) that have land-cover samples (`cover > 0`). Keys are world.json `pct` keys. `null` for a state
+* **`land`**: land-cover shares as **0..1 fractions**: the mean of terrain-grid.json `pct` over the state's cells
+  (`owner == index`) that have land-cover samples (`cover > 0`). Keys are terrain-grid.json `pct` keys. `null` for a state
   without such cells (DC).
 * **`energy`**: MW summed from resources.json items whose `cell` is in the state, for every resource type with unit
   `MW` (all such types appear; `0` means no mapped site, a real zero for the map, not for the state). **It only counts
@@ -278,7 +278,7 @@ additive: oil and gas items each carry their whole play's area, so summing them 
 
 ## counties.json
 
-One row per county on the map (the lower 48 + DC, world.json `counties` order), **column-oriented**:
+One row per county on the map (the lower 48 + DC, terrain-grid.json `counties` order), **column-oriented**:
 
 ```jsonc
 {
@@ -296,7 +296,7 @@ One row per county on the map (the lower 48 + DC, world.json `counties` order), 
 `format` is one of the lens formats plus `text` (geoid, name, state, cbsa) and `km2`; as in lenses, `pct` values are
 **0..1 fractions**. County metrics are computed exactly as the matching lenses (lens id `age` → `median_age`, `home` →
 `home_value`). `density` = ACS population ÷ Gazetteer land area (people / km²). Land shares (`forest`, `crop`,
-`pasture`, `developed`, same groupings as world.json `pct`) are the mean of the hex shares over the county's sample
+`pasture`, `developed`, same groupings as terrain-grid.json `pct`) are the mean of the hex shares over the county's sample
 points (`_world.county_samples`: a hex counts once per sample of the county in it), `null` for small counties that no
 sample hits. `cbsa` is the cities.json id of the metro/micro area the county belongs to (OMB delineation), or `null`
 (not in a CBSA, or in one too small for ACS 1-year data and so not in cities.json). `cell` (format `int`) is a
@@ -318,8 +318,8 @@ a `check(web_dir)` (see Pipeline conventions). Shared rules:
 
 * Top level always has `"version": 1`, `"vintage"` (a human string, or `{part: string}`), and `"sources": [source ids]`
   (sources.json ids, so the Almanac can cite them).
-* `cell` = a world.json cell index (pointy-top odd-r, `row * cols + col`); a site's `cell` is a US land cell (`owner >= 0`)
-  unless stated. `x`, `y` = map km. `county` = 5-digit GEOID from world.json `counties` (or null), `cbsa` = a cities.json
+* `cell` = a terrain-grid.json cell index (pointy-top odd-r, `row * cols + col`); a site's `cell` is a US land cell (`owner >= 0`)
+  unless stated. `x`, `y` = map km. `county` = 5-digit GEOID from terrain-grid.json `counties` (or null), `cbsa` = a cities.json
   `id` (or null), `state` = postal abbr.
 * Money is **US dollars** (not thousands or millions) unless the key says otherwise (`_musd`); shares are 0..1 fractions;
   `null` = unknown, never `0`. A value that is a **lower bound** (suppressed parts left out) says so (`lower_bound: true`
@@ -446,7 +446,7 @@ Districts (fixed ids, in this order; NAICS 2022):
   Houston's oil and gas inside an average-sized Industrial zone: `lq` is then below 1.25). Districts are ranked by
   `strength` (jobs above the national norm, the larger of the district's and its qualifying speciality's), so a small,
   extreme speciality does not outrank what most of a city does; up to 5. Harbor needs a footprint hex that is water or
-  next to water, or that a world.json river crosses.
+  next to water, or that a terrain-grid.json river crosses.
 * **Badge** = the strongest district's `badge`, unless a listed district has LQ ≥ `badge_lq` (6) and ≥ `badge_share`
   (3%) of the metro's jobs, in which case the strongest such district (Huntsville, Alamogordo: Military town). So
   `badge.district` is one of the city's `districts`, not always the first. The label is the speciality's nickname
@@ -694,7 +694,7 @@ Built by `pipeline/build/disasters.py` from the sources `fema_declarations` (`pi
               {"id": "flood", …}, {"id": "fire", …}, {"id": "severe_storm", …}, {"id": "winter", …},
               {"id": "other", "incident_types": []}],          // other = every FEMA incidentType not listed above
     "counties": {"columns": ["geoid", "total", "hurricane", "flood", "fire", "severe_storm", "winter", "other", "last_date"],
-                 "rows": [["01001", 14, 3, 2, 0, 8, 1, 0, "2025-04-02"]]},   // world.json counties order; 0 = none declared; last_date null if none
+                 "rows": [["01001", 14, 3, 2, 0, 8, 1, 0, "2025-04-02"]]},   // terrain-grid.json counties order; 0 = none declared; last_date null if none
     "states": {"TX": {"total": 120, "statewide": 3, "by_type": {"hurricane": 30, "...": 0}}},   // every DR disaster in the state (incl. AK, HI, territories)
     "recent_days": 365,
     "recent": [{"disaster": 4870, "type": "hurricane", "incident_type": "Hurricane", "title": "Severe Storms And Flooding",

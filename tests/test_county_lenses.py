@@ -120,7 +120,7 @@ class ChecksTest(unittest.TestCase):
     def run_check(self, doc):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "disasters.json").write_text(json.dumps(doc))
-            (Path(tmp) / "world.json").write_text(json.dumps({"counties": [{"geoid": "01001", "name": "Autauga County"}]}))
+            (Path(tmp) / "terrain-grid.json").write_text(json.dumps({"counties": [{"geoid": "01001", "name": "Autauga County"}]}))
             return disasters.check(tmp)
 
     def test_good_file_passes(self):

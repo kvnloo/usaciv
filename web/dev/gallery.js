@@ -22,7 +22,7 @@ import { drawCitizen, citizenSVG, CITIZEN_KINDS, CITIZEN_ROWS } from "../js/rend
 import { createModel, SITE_RULES } from "../js/ext/layers/model.js";
 import { makeLayers } from "../js/ext/layers/layers.js";
 
-const R = 25; // km, as in world.json
+const R = 25; // km, as in terrain-grid.json
 const TIERS = [8, 14, 28, 60]; // hex radius in css px: far, mid, near, close
 const DPR = Math.min(2, window.devicePixelRatio || 1);
 const opts = { outline: false, lodLabels: true };
@@ -88,7 +88,7 @@ function hexPathAt(ctx, grid, i, f = 1) {
   ctx.closePath();
 }
 
-// A world.json-shaped object for prepareWorld(). cell(c, r) → {owner, water, relief, cover, elev, pct: {..}}.
+// A terrain-grid.json-shaped object for prepareWorld(). cell(c, r) → {owner, water, relief, cover, elev, pct: {..}}.
 function synthWorld(cols, rows, cell, { rivers = [], states = 2 } = {}) {
   const n = cols * rows;
   const W = Math.sqrt(3) * R, H = 1.5 * R;
@@ -124,7 +124,7 @@ const RELIEF_ELEV = [250, 650, 1900, 3200];
 function renderTerrain() {
   const sec = section("terrain", "Terrain: cover × relief",
     "Each hex: the tile colour from world.js, then <code>drawTerrainGlyphs()</code> from <code>render/art/terrain.js</code>. " +
-    "Columns are the land-cover ids of world.json (the last one is foreign land, painted as fog of war); rows are relief, " +
+    "Columns are the land-cover ids of terrain-grid.json (the last one is foreign land, painted as fog of war); rows are relief, " +
     "plus flat and hilly cells that are 35% forest. Hex shading is switched off so every specimen is lit the same.");
   const covers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, "foreign"];
   const rowsSpec = [

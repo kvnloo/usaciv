@@ -165,7 +165,7 @@ def check(web_dir) -> list[tuple[str, str]]:
         return out
     fema, noaa = doc["fema"], doc["noaa"]
     try:
-        world = json.loads((web_dir / "world.json").read_text())
+        world = json.loads((web_dir / "terrain-grid.json").read_text())
         geoids = [c.get("geoid") if isinstance(c, dict) else c for c in world.get("counties") or []] or None
     except (OSError, ValueError):
         geoids = None
@@ -178,7 +178,7 @@ def check(web_dir) -> list[tuple[str, str]]:
         fail("fema.counties.rows missing")
     else:
         if isinstance(geoids, list) and [r[0] for r in rows] != geoids:
-            fail("fema.counties rows are not in world.json counties order")
+            fail("fema.counties rows are not in terrain-grid.json counties order")
         bad = [r[0] for r in rows if len(r) != len(cols) or not all(isinstance(v, int) and v >= 0 for v in r[1:-1])
                or sum(r[2:-1]) != r[1] or (r[-1] is not None and not isinstance(r[-1], str))]
         if bad:

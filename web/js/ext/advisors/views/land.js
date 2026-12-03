@@ -15,7 +15,7 @@ export function mount(ctx) {
   const owner = w.raw.owner;
   const { states } = data.levels;
   if (!P) {
-    el.innerHTML = `<p class="adv-empty pad">world.json has no land-cover shares.</p>`;
+    el.innerHTML = `<p class="adv-empty pad">terrain-grid.json has no land-cover shares.</p>`;
     return {};
   }
 

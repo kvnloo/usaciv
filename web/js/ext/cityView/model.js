@@ -1,5 +1,5 @@
 // City View data model: everything the city screen and its map layer show, derived from cities.json,
-// nation.json, lenses.json, world.json and resources.json. Pure functions over app.data / app.w (no DOM).
+// nation.json, lenses.json, terrain-grid.json and resources.json. Pure functions over app.data / app.w (no DOM).
 
 // Industry → short label, district colour (the medallion behind its icon) and icon id (icons.js i-<key>).
 export const INDUSTRY = {
@@ -27,7 +27,7 @@ export const INDUSTRY = {
 };
 export const industryIcon = (k) => `i-${k === "government" ? "public_admin" : k}`;
 
-// Land-use groups shown as a hex's "tile yield" (world.json pct keys → group). Cover ids give the map colour.
+// Land-use groups shown as a hex's "tile yield" (terrain-grid.json pct keys → group). Cover ids give the map colour.
 export const LAND = [
   { key: "built", label: "Built-up", icon: "l-developed", cover: 9, keys: ["developed"] },
   { key: "farm", label: "Farmland", icon: "l-farmland", cover: 7, keys: ["crop", "pasture"] },

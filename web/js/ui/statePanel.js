@@ -4,14 +4,14 @@ import { isCapital } from "../world.js";
 import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, showPanel } from "./infoPanel.js";
 
 /**
- * Opens the panel for state `idx` (index into world.json states / states.json).
+ * Opens the panel for state `idx` (index into terrain-grid.json states / states.json).
  * ctx: {w, nation, states (states.json or null), cities, onClose, onPedia, onCity(city)}
  */
 export function openStatePanel(idx, ctx) {
   const { w, nation } = ctx;
   const n = nation.nation;
   const geo = w.raw.states[idx] || {};
-  // states.json is in the same order as world.json states; fall back to matching by fips.
+  // states.json is in the same order as terrain-grid.json states; fall back to matching by fips.
   let st = ctx.states?.[idx];
   if (st && geo.fips && st.fips && st.fips !== geo.fips) st = ctx.states.find((s) => s.fips === geo.fips);
   st = st || { ...geo };

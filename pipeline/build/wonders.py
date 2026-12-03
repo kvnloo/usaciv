@@ -329,7 +329,7 @@ def check(web_dir) -> list[tuple[str, str]]:
     if not path.exists():
         return [("NOTE", "wonders.json not built (optional)")]
     d = json.loads(path.read_text())
-    world = _load(web_dir, "world.json") or {}
+    world = _load(web_dir, "terrain-grid.json") or {}
     cities = _load(web_dir, "cities.json") or []
     g = world.get("grid") or {}
     n_cells = (g.get("cols") or 0) * (g.get("rows") or 0)
@@ -371,7 +371,7 @@ def check(web_dir) -> list[tuple[str, str]]:
         if x.get("cells") is not None and (not x["cells"] or not all(cell_ok(c) for c in x["cells"])):
             bad.append(f"{tag}: cells must be null or a non-empty list of US land cells")
         if x.get("county") is not None and counties and x["county"] not in counties:
-            bad.append(f"{tag}: county not in world.json")
+            bad.append(f"{tag}: county not in terrain-grid.json")
         if x.get("cbsa") is not None and city_ids and x["cbsa"] not in city_ids:
             bad.append(f"{tag}: cbsa not in cities.json")
         if not isinstance(x.get("curated"), bool) or x.get("curated") != bool(rules.get(x.get("rule"), {}).get("curated")):

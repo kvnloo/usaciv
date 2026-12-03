@@ -14,7 +14,7 @@ from ..core.hexgrid import SQRT3, HexGrid
 from ..core.store import load_interim, save_interim, write_web
 
 REQUIRES = ["census_boundaries", "natural_earth", "etopo", "nlcd"]
-PRODUCES = ["_world", "world.json"]
+PRODUCES = ["_world", "terrain-grid.json"]
 
 HEX_RADIUS_KM = 25.0
 MARGIN_KM = 200.0
@@ -23,7 +23,7 @@ CONUS_EXCLUDE = {"02", "15", "60", "66", "69", "72", "78"}  # AK, HI, territorie
 # Cell owner codes (besides state index >= 0)
 WATER, FOREIGN = -1, -2
 
-# --- tables (written to world.json so the frontend and Almanac read one definition) ---------
+# --- tables (written to terrain-grid.json so the frontend and Almanac read one definition) ---------
 
 LAND, OCEAN, COAST, LAKE = range(4)
 TIDAL_SEA_SHARE = 0.5  # share of ETOPO samples below 0 m that keeps a sea-centred hex as water
@@ -408,6 +408,7 @@ def build() -> None:
     relief = [FLAT] * grid.size
     elev_max = [0] * grid.size  # highest land sample (m): snow on high ranges whose mean is held down by valleys
     valley_floor = 0
+    elevation_sampled = [False] * grid.size
     no_elev = 0
     for i in range(grid.size):
         if water[i] == LAND:
@@ -418,6 +419,7 @@ def build() -> None:
             if m is None:
                 no_elev += 1
                 continue  # elev 0, flat
+            elevation_sampled[i] = True
             elev[i] = round(m)
             relief[i] = classify_relief(max(m, 0.0), sd)
             if relief[i] in (HILLS, MOUNTAINS) and is_valley_floor(samples_land[i]):
@@ -434,6 +436,7 @@ def build() -> None:
                 elev[i] = round(below_sum[i] / below_sea[i])  # sea: mean depth of the samples under water
             else:
                 elev[i] = min(round(m), 0)
+            elevation_sampled[i] = m is not None
             if water[i] == OCEAN:
                 near_land = any(water[j] == LAND for j in grid.neighbours(i))
                 water[i] = COAST if near_land or elev[i] > COAST_DEPTH_M else OCEAN
@@ -447,6 +450,7 @@ def build() -> None:
     lattice = hex_lattice(HEX_RADIUS_KM, NLCD_STEP_KM)
     cover = [0] * grid.size
     pct = {k: [0] * grid.size for k in PCT}
+    cover_sampled = [False] * grid.size
     no_cover = 0
     for i in range(grid.size):
         if owner[i] < 0:
@@ -464,6 +468,7 @@ def build() -> None:
         if not land:
             no_cover += 1
             continue
+        cover_sampled[i] = True
         for k, codes in PCT.items():
             pct[k][i] = round(100 * sum(counts[c] for c in codes) / land)
     print(f"    {len(lattice)} NLCD points per hex; {no_cover} US hexes without land-cover samples")
@@ -506,7 +511,7 @@ def build() -> None:
     }
     states_out = [{"fips": s["fips"], "abbr": s["abbr"], "name": s["name"]} for s in states]
     write_web(
-        "world.json",
+        "terrain-grid.json",
         {
             "version": 2,
             "grid": grid.to_dict(),
@@ -516,6 +521,8 @@ def build() -> None:
             "owner": owner,
             "county": county,
             "elev": elev,
+            "elevation_sampled": elevation_sampled,
+            "cover_sampled": cover_sampled,
             "elev_max": elev_max,
             "water": water,
             "relief": relief,

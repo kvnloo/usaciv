@@ -92,7 +92,7 @@ class RoadsTest(unittest.TestCase):
 
 def write_world(web, owner=None):
     owner = owner if owner is not None else [0] * GRID.size
-    (web / "world.json").write_text(json.dumps({
+    (web / "terrain-grid.json").write_text(json.dumps({
         "grid": GRID.to_dict(), "owner": owner, "counties": [{"geoid": "01001", "name": "A"}]}))
     (web / "cities.json").write_text(json.dumps([{"id": "10100"}]))
 

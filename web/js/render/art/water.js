@@ -20,7 +20,7 @@
 //                                               the lake fill and its soft depth, the shelf glow, crests, glints
 //     drawShore(ctx, w, cells, {s, Rpx, lod, lens})  AFTER the land tiles: the smoothed shoreline (Chaikin through
 //                                               the hex-edge midpoints), shallows, foam, sand and surf; world transform
-//     drawRivers(ctx, w, {s, Rpx, lod, lens})   world.json rivers, tapered from source to mouth; world transform.
+//     drawRivers(ctx, w, {s, Rpx, lod, lens})   terrain-grid.json rivers, tapered from source to mouth; world transform.
 //                                               Runs a queued drawShore first. map.js draws it after the land and
 //                                               the terrain glyphs, with the borders, clipped to the world.
 //     shoreRegions(w) → {water, land}          the smoothed regions (Path2D, even-odd), for clipping other layers
@@ -28,7 +28,7 @@
 // LOD: far = colour, texture, smoothed shore, shallows and foam; mid adds the river centre line; near adds wave
 // crests and surf lines; close adds a second surf line, glints and lake ripples. Everything is deterministic.
 //
-// Water ids (world.json): 0 land, 1 ocean, 2 coast, 3 lake.
+// Water ids (terrain-grid.json): 0 land, 1 ocean, 2 coast, 3 lake.
 import { hash01 } from "../../hex.js";
 import { lodFor, atLeast } from "./lod.js";
 import { bucketPx, deviceScale, getSprite, drawSprite } from "./sprites.js";
@@ -739,7 +739,7 @@ function prepRivers(w) {
     let p = rv.pts;
     if (!p || p.length < 4) continue;
     const n = p.length;
-    // pts run in either direction in world.json; make them run source → mouth.
+    // pts run in either direction in terrain-grid.json; make them run source → mouth.
     const h0 = height(p[0], p[1]), h1 = height(p[n - 2], p[n - 1]);
     if (h0 != null && h1 != null && h0 < h1) {
       const q = [];
