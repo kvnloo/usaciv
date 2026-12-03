@@ -1,0 +1,33 @@
+// Local simulation only; the D1 ID is a placeholder. See docs/MULTIPLAYER.md.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "usaciv-local",
+  "workers_dev": false,
+  "preview_urls": false,
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-26",
+  "assets": {
+    "directory": "./dist/usaciv",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/play/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "usaciv",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RACE", "class_name": "RaceRoom" },
+      { "name": "VS", "class_name": "VersusRoom" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["RaceRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["VersusRoom"] }
+  ],
+  "observability": { "enabled": true }
+}
