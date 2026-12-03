@@ -1,9 +1,37 @@
-# Data contracts (v2)
+# Data contracts (v3)
 
-The pipeline (Python) and the browser (web/js) agree on these files in `web/data/`. Change a contract here first, then on
-both sides. All coordinates are **map km**: Albers equal-area, origin top-left, y **down** (see `pipeline/core/geo.py`).
+The pipeline (Python) and the browser (web/js) agree on these files, one set per edition in `web/data/<id>/` (the
+U.S. edition's in `web/data/us/`). Each edition also has a manifest and a text pack, specified in
+[EDITIONS.md](EDITIONS.md). Change a contract here first, then on both sides.
+All coordinates are **map km**: Albers equal-area, origin top-left, y **down** (see `pipeline/core/geo.py`).
 Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + col` (pointy-top, odd-r layout, see
 `pipeline/core/hexgrid.py` ⇄ `web/js/hex.js`). `null` always means "no data". Never write `0` as a stand-in for "unknown".
+
+## Version 3
+
+Version 3 keeps every key of version 2: a file valid under v2 is valid under v3 once it is moved into its edition's
+folder. What v3 adds is a way for the data to say what it means, so the browser never has to infer it from the country:
+
+* **Years on figures.** A figure from a year other than the file's main one carries that year next to it:
+  `nation.json` `income_year` (the year incomes refer to), and in `cities.json` and `states.json`
+  `unemployment_year`, `census_population` (the census-year population a census count divides by) and
+  `gdp_population` (the population in the GDP year). An edition whose figures come from several years sets
+  `label_years` in its manifest, and every figure is shown with its year.
+  * Where the employed counts (`employed`, `jobs`, the worker yields) come from a survey year rather than the census,
+    `nation.json` `employed_year` gives that year and `employed_vintage` its source, and the national row, states and
+    cities carry `employed_population`, their population in that year, which a share of residents divides by. Without
+    them the census year and `census_population` stand (Canada). `income_vintage` names the income survey where it
+    is not the census.
+  * Where areas' unemployment rates come from different years (Malaysia: states 2025, districts and cities 2024), each
+    row's `unemployment_year` says which, and the national row's `unemployment_by_year` (`{"2024": 0.032, ...}`)
+    gives the nation's rate in each of those years, so every area is compared with the nation in its own year.
+* **Declared rules.** `districts.json` `rule.counts` is `"workers"` when its figures count residents who work rather
+  than jobs, and `rule.military_encampments: false` turns off the Encampment district drawn from military jobs.
+  `wonders.json` `rules[].measure` names what a ranking measures (`"attendance"`, `"doctoral"`) and `among` the set
+  it ranks within.
+* **Optional splits.** Fields an edition's sources do not publish are left out, never zero: ports' `domestic`,
+  `imports` and `exports`; airports' `cargo_lbs` or `cargo_t`; `military.json` `national.personnel`. The browser shows
+  what is there.
 
 ## Pipeline conventions
 
@@ -719,6 +747,13 @@ NOAA events span many states: never add state costs together into a national fig
 helper `disasters.county_declarations(fema_interim, geoids)` gives the per-county counts used by the `disasters` lens,
 the counties.json column and this file, so the three always agree.
 
+Other editions' blocks: the Malaysian edition's `floods` block (`years`, `unit`, `rule`, `categories`, `states`
+`{abbr: {loss_k: [per year], by_category}}`, `national {loss_k}`, `counties {columns, rows, note}` in world.json counties
+order; `null` = no published figure, never 0) is drawn by the Culture advisor when `fema` and `cdd` are absent.
+wonders.json rules may also carry `measure` + `measure_name` (any ranking: the viewer prints "#N by <measure_name>" and
+`metrics[measure]`) or `listed` (a published list such as UNESCO's, with `metrics.inscribed`); a rule with `curated: true`
+or `listed` is not numbered.
+
 ## sources.json
 
 A list of `{id, title, publisher, homepage, license, description, used_for, vintage, files: [{file, url, retrieved, sha256, bytes}]}`.
@@ -742,8 +777,11 @@ saved by `download_prefix()` has a `partial` note in the manifest, and its `sha2
 
 ## Browser extension API (window.__app; main.js "extension API", app/api.js)
 
-Extensions live in `web/js/ext/<name>/index.js` and export `install(app)`; `ext/index.js` loads `cityView`, `advisors` and
-`layers` (roads, rail, forts, ports, airports, wonders and trade routes). The API:
+Extensions live in `web/js/ext/<name>/index.js` and export `install(app)`; `ext/index.js` loads `cityView`, `advisors`,
+`layers` (roads, rail, forts, ports, airports, wonders and trade routes) and `ports` (the world map, app mode `"ports"`).
+With `<html data-home="world">`, `boot.js` opens the bare address on that world map without loading an edition
+(`app/home.js`, `ext/ports/home.js`): there `ports` runs on a stand-in `app` with `worldHome: true` and the same modes,
+hash and events, and each edition opens as `?country=<id>`. The API:
 
 **Data.**
 * `app.data.<name>`: the core files (`world`, `cities`, `states`, `nation`, `lenses`, `resources`, `sources`) are loaded
@@ -793,7 +831,9 @@ city banners: the first non-null `hit()` wins and its `tooltip(item)` is shown (
 `"hover"` event payload is `{cell, city, resource, x, y, layer, item}` (`layer` = id or null). A click builds
 `ev = {cell, city, resource, state, x, y, pointerType, layer, item}`; outside a mode the layer's `click(item, ev)` goes
 first (true consumes it), then the `"mapclick"` handlers, then the default (select city/state). While a mode is active
-(City View, advisors) the `"mapclick"` handlers go first and the layer's `click` only after them.
+(City View, advisors) the `"mapclick"` handlers go first and the layer's `click` only after them. Where the edition
+has no land of its own the default is Earth's: another edition's land opens that edition's page at the same place, a
+country without an edition shows its card ([EARTH.md](EARTH.md)); neither happens while a mode is active.
 
 **Map toggles.** `app.ui.addMapToggle({id, label, icon, get() → bool, set(on), title?, default?}) → remove()`: a switch
 in the "Map" menu next to the Resources toggle in the lens dock (one button + a small menu, so it fits phones). `set` is
@@ -804,6 +844,8 @@ added after load are set from it, and ids whose extension has not loaded yet sta
 hash), e.g. an advisor's "show roads, rail and forts" button; false if no toggle has that id (yet).
 
 **URL.** Core keys: `lens`, `city` (CBSA id), `state`, `at`, plus extension keys (`advisor`, `layers`, ...).
+* `px=<css px per km>` is read once, on arrival, and never written: the page of one edition opens another's at the
+  same place with it ([EARTH.md](EARTH.md)), since the two pages' `z` are relative to different maps.
 * `#state=` accepts a FIPS code (`48`, `6`), a postal code (`TX`, `tx`) or a state name; a link keeps the form it
   was opened with.
 * `at=x,y,z`: `x`, `y` = the map-km point at the centre of the screen (rounded), and `z` = **log2(camera scale ÷

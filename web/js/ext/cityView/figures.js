@@ -40,7 +40,9 @@ export const CATEGORY_COLOR = {
   education: {
     less_than_hs: "#7a7f88", high_school: "#a88a5a", some_college: "#5f9ac4", bachelors: "#3a6ad0", graduate: "#7a3ac4",
   },
-  nativity: { born_in_state: "#c9a45c", other_state: "#5f9a7a", native_abroad: "#5a8ac0", foreign_born: "#c45a7a" },
+  nativity: { born_in_state: "#c9a45c", other_state: "#5f9a7a", native_abroad: "#5a8ac0", foreign_born: "#c45a7a",
+    // the Canadian edition's generation status (third generation or more, second, first)
+    third_plus: "#c9a45c", second: "#5a8ac0", first: "#c45a7a" },
 };
 
 const SKIN = "#e9cfa4"; // one parchment tone for every figure: the rows show occupations, ages and journeys, not race
@@ -695,3 +697,9 @@ const PAINT = {
     },
   },
 };
+
+// The Canadian edition's generation status (citizens.json nativity) reuses the U.S. figures: a home pennant, a
+// passport and a globe.
+PAINT.nativity.third_plus = PAINT.nativity.born_in_state;
+PAINT.nativity.second = PAINT.nativity.native_abroad;
+PAINT.nativity.first = PAINT.nativity.foreign_born;

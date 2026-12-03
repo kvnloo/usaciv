@@ -1,4 +1,6 @@
 // Keyboard & mouse cheat-sheet.
+import { ANNOUNCEMENT_URL, ORIGINAL_URL } from "./project.js";
+import { TERMS } from "./text.js";
 import { icon } from "../ui/icon.js";
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
@@ -14,8 +16,10 @@ const ROWS = [
   ]],
   ["Explore", [
     [["Click city"], "Open the city screen"],
-    [["Click land"], "Open that state"],
-    [["/", `${MOD} K`], "Search cities and states"],
+    [["Click land"], `Open that ${TERMS.region.one.toLowerCase()}`],
+    [["Click another country"], "Open its edition at that spot"],
+    [["E"], "Fly out to Earth: every edition on one map"],
+    [["/", `${MOD} K`], `Search cities and ${TERMS.region.many.toLowerCase()}`],
     [["L", "Shift L"], "Next / previous lens"],
     [["Legend"], "Hover or drag the scale to show only that range"],
     [["R"], "Show or hide resources"],
@@ -26,6 +30,29 @@ const ROWS = [
   ]],
 ];
 
+// Touch screens: the same sheet in finger terms. Mouse words become touch words, keyboard-only rows go, and the
+// gestures a mouse does not have are added.
+const TOUCH_KEYS = { "Click city": "Tap a city", "Click land": "Tap land", "Click another country": "Tap another country",
+  "Double-click": "Double-tap", Scroll: "Pinch",
+  Drag: "Drag", Minimap: "Minimap", Legend: "Legend" };
+const TOUCH_TEXT = { "Hover or drag the scale to show only that range": "Drag along the scale to show only that range",
+  "Click or drag to jump": "Tap or drag to jump" };
+const TOUCH_EXTRA = {
+  Move: [[["Flick"], "Let the map glide on"]],
+  Explore: [[["Tap a hex"], "With a lens on: show that hex's value"]],
+  Panels: [[["Drag the handle"], "Pull a bottom sheet down to close it"]],
+};
+function touchRows(rows) {
+  return rows.map(([title, list]) => {
+    const out = [];
+    for (const [keys, what] of list) {
+      const k = keys.filter((key) => key in TOUCH_KEYS).map((key) => TOUCH_KEYS[key]);
+      if (k.length) out.push([k, TOUCH_TEXT[what] || what]);
+    }
+    return [title, [...out, ...(TOUCH_EXTRA[title] || [])]];
+  }).filter(([, list]) => list.length);
+}
+
 export function initHelp() {
   const modal = document.getElementById("help");
   if (!modal) return { open() {}, close() {}, get isOpen() { return false; } };
@@ -34,13 +61,15 @@ export function initHelp() {
   card.innerHTML = `
     <button class="icon-btn help-close" data-close aria-label="Close help">${icon("close", "✕", { size: 13 })}</button>
     <h2 id="help-title">${icon("help", "?", { size: 22 })}<span>Controls</span></h2>
-    <div class="help-cols">${ROWS.map(([title, rows]) => `
+    <div class="help-cols">${(matchMedia("(hover: none)").matches ? touchRows(ROWS) : ROWS).map(([title, rows]) => `
       <section><h3>${title}</h3>${rows.map(([keys, what]) => `
         <div class="help-row"><span class="keys">${keys.map((k) => `<kbd>${k}</kbd>`).join("")}</span><span>${what}</span></div>`).join("")}
       </section>`).join("")}</div>
     <p class="help-foot">Every number traces back to public data: open the <b>Almanac</b> for sources.
       The link in the address bar always reopens this exact view.
-      Source code: <a href="usaciv-source.zip" download>usaciv-source.zip</a> (MIT; run it with uv, see its README).</p>`;
+      Source code: <a href="usaciv-source.zip" download>usaciv-source.zip</a> (MIT; run it with uv, see its README).
+      Original project by Andrej Karpathy: <a href="${ORIGINAL_URL}" target="_blank" rel="noopener">karpathy.ai/usaciv</a>
+      (<a href="${ANNOUNCEMENT_URL}" target="_blank" rel="noopener">announcement</a>); this copy adds the Canada edition.</p>`;
 
   const close = () => {
     if (modal.hidden) return;

@@ -7,6 +7,9 @@ import { createTable } from "../core/table.js";
 import { createScatter } from "../core/scatter.js";
 import { section, segmented, selectBox, sourcesHtml, frameBtn } from "../core/view.js";
 import { rowsHighlight, extendData } from "../core/data.js";
+import { TERMS, richText, textList, txt, defaults } from "../../../app/text.js";
+
+defaults({ "advisor.explorer.region_example": "e.g. AB" });
 
 const DEFAULT_COLS = {
   states: ["population", "growth", "gdp_pc", "median_income", "unemployment"],
@@ -183,7 +186,7 @@ export async function mount(ctx) {
     const syncOps = () => {
       const f = L().field(fsel.value);
       ops.innerHTML = (numeric(f) ? OPS.num : OPS.text).map((o) => `<option>${esc(o)}</option>`).join("");
-      valIn.placeholder = numeric(f) ? (f.format === "pct" || f.format === "signed" ? "e.g. 25%" : f.format === "usd" || f.format === "money" ? "e.g. 80K" : "e.g. 1M") : st.level === "counties" ? "e.g. TX" : "text";
+      valIn.placeholder = numeric(f) ? (f.format === "pct" || f.format === "signed" ? "e.g. 25%" : f.format === "usd" || f.format === "money" ? "e.g. 80K" : "e.g. 1M") : st.level === "counties" ? txt("advisor.explorer.region_example") : "text";
     };
     fsel.select.addEventListener("change", syncOps);
     syncOps();
@@ -231,7 +234,7 @@ export async function mount(ctx) {
     refresh();
   });
 
-  function buildTable() {
+  function buildTable(refreshTable = true) {
     const lv = L();
     const keys = st.cols[st.level].filter((k) => lv.field(k));
     const sortKey = keys.includes("population") ? "population" : keys[0] || "name";
@@ -257,7 +260,7 @@ export async function mount(ctx) {
         onClick: (r) => L().focus(r),
       });
     } else table.setColumns(cols, { key: sortKey, dir: "desc" });
-    refreshRows();
+    if (refreshTable) refreshRows();
   }
 
   function axisSelects() {
@@ -294,10 +297,9 @@ export async function mount(ctx) {
     return !!e && all.every((v) => v > 0) && e[1] / e[0] > 60;
   };
 
-  function drawScatter() {
+  function drawScatter(rows = filtered()) {
     const lv = L();
     const xy = st.xy[st.level];
-    const rows = filtered();
     const fx = lv.field(xy.x), fy = lv.field(xy.y), fs = xy.s ? lv.field(xy.s) : null, fc = xy.c ? lv.field(xy.c) : null;
     const lx = xy.logx ?? autoLog(xy.x, rows), ly = xy.logy ?? autoLog(xy.y, rows);
     axes.querySelector('[data-log="x"]').checked = lx;
@@ -352,43 +354,41 @@ export async function mount(ctx) {
     if (!lensFields.length) lensRow.innerHTML = `<span class="adv-note">No map lens for these columns: hover and brush to see places on the map.</span>`;
     fieldInfo.innerHTML = [fx, fy, fs, fc].filter((f, i, a) => f && a.indexOf(f) === i).map((f) => `<p><b>${esc(f.label)}</b>${f.unit ? ` <span class="sub">${esc(f.unit)}</span>` : ""}: ${esc(f.description || "")}</p>`).join("");
     const srcIds = [fx, fy, fs, fc].filter(Boolean).map((f) => f.source).filter(Boolean);
-    srcEl.innerHTML = sourcesHtml(data, [...srcIds, st.level === "counties" ? "acs_5yr" : "acs_1yr"], [
-      "Columns marked ≈ are population-weighted means of county values: a fair guide, not the true median of the area.",
-      `Metro and state data are ${esc(data.vintage)}; county data are ${esc(data.countyVintage)}. GDP is BEA, counted where the work is done; jobs are counted where people live.`,
-      "Alaska and Hawaii are not on the map, so they are not in the tables.",
-      ...(st.level === "counties" && data.countiesOffMap ? [`${int(data.countiesOffMap)} small counties are smaller than one hex: they are in the table and chart but cannot be outlined on the map.`] : []),
+    const counties = st.level === "counties";
+    srcEl.innerHTML = sourcesHtml(data, [...srcIds, ...textList(counties ? "advisor.explorer.sources_counties" : "advisor.explorer.sources_areas")], [
+      ...textList("advisor.explorer.caveats").map((c) => richText(c, { vintage: data.vintage, county_vintage: data.countyVintage,
+        census_vintage: data.nation.census_vintage || data.vintage, year: data.nation.year ?? "", gdp_year: data.nat.gdp_year ?? "",
+        unemployment_vintage: data.nation.unemployment_vintage || "" })),
+      ...(counties && data.countiesOffMap ? [`${int(data.countiesOffMap)} small ${esc(TERMS.division.many)} are smaller than one hex: they are in the table and chart but cannot be outlined on the map.`] : []),
     ]);
   }
 
-  function applySelection() {
+  function applySelection(rows = filtered()) {
     const lv = L();
     const sel = st.sel ? lv.rows.filter((r) => st.sel.has(r.key)) : [];
-    link.base(sel.length ? rowsHighlight(lv, sel, { dim: true }) : filterHighlight(), { frame: sel.length > 1 || (!sel.length && st.filters.length > 0) });
+    link.base(sel.length ? rowsHighlight(lv, sel, { dim: true }) : filterHighlight(rows), { frame: sel.length > 1 || (!sel.length && st.filters.length > 0) });
     table?.setSelected(st.sel);
     selRow.innerHTML = st.sel ? `<span class="adv-fchip">${int(st.sel.size)} selected on the chart<button type="button" data-clear-sel aria-label="Clear the selection">✕</button></span>${frameBtn()}
       <label class="adv-check"><input type="checkbox" data-only${st.onlySel ? " checked" : ""}> Only show the selection</label>` : `<span class="adv-note">Tip: drag across the chart below to select a group.</span>`;
-    refreshRows();
-    updateSummary();
+    refreshRows(rows);
+    updateSummary(rows);
   }
   selRow.addEventListener("click", (e) => { if (e.target.closest("[data-clear-sel]")) { st.sel = null; st.onlySel = false; scatter.setSelected(null); applySelection(); } });
   selRow.addEventListener("change", (e) => { if (e.target.matches("[data-only]")) { st.onlySel = e.target.checked; refreshRows(); } });
 
   // With filters on, outline the rows that pass (when there are not too many to read).
-  function filterHighlight() {
+  function filterHighlight(rows = filtered()) {
     if (!st.filters.length) return null;
-    const rows = filtered();
     if (!rows.length || rows.length > (st.level === "counties" ? 1500 : 300)) return null;
     return rowsHighlight(L(), rows, { dim: true, ringMax: 12 });
   }
 
-  function refreshRows() {
+  function refreshRows(rows = filtered()) {
     if (!table) return;
-    let rows = filtered();
     if (st.onlySel && st.sel) rows = rows.filter((r) => st.sel.has(r.key));
     table.setRows(rows);
   }
-  function updateSummary() {
-    const rows = filtered();
+  function updateSummary(rows = filtered()) {
     const pop = rows.reduce((a, r) => a + (val(r, "population") || 0), 0);
     summary.innerHTML = `<b>${int(rows.length)}</b> of ${int(L().rows.length)} ${esc(L().label.toLowerCase())} · ${count3(pop)} people${st.sel ? ` · <b>${int(st.sel.size)}</b> selected` : ""}`;
   }
@@ -396,16 +396,16 @@ export async function mount(ctx) {
     renderChips();
     st.sel = null;
     scatter.setSelected(null);
-    refreshRows();
-    drawScatter();
-    applySelection();
+    const rows = filtered();
+    drawScatter(rows);
+    applySelection(rows);
   }
   function rebuild() {
     if (table) { table.destroy(); table = null; }
     renderCols();
     renderFilterBuilder();
     axisSelects();
-    buildTable();
+    buildTable(false);
     refresh();
   }
   rebuild();

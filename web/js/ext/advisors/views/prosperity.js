@@ -4,7 +4,16 @@ import { money, dollars, pct, int, count3, fmtShort } from "../core/fmt.js";
 import { barList, histogram, rampLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { createScatter } from "../core/scatter.js";
-import { section, tiles, segmented, lensButton, sourcesHtml, topBy, frameBtn } from "../core/view.js";
+import { section, tiles, segmented, lensButton, editionSources, topBy, frameBtn } from "../core/view.js";
+import { NATION, TERMS, defaults, hasText, rich, txt } from "../../../app/text.js";
+import { nationalUnemployment } from "../../../app/years.js";
+
+defaults({
+  "advisor.prosperity.poverty_title": "Poverty",
+  "advisor.prosperity.poverty_rates": "poverty rates",
+  "advisor.prosperity.poverty_note": "Divisions by the share of people below the poverty line. Hover a bar to outline those divisions; the table lists them all.",
+  "advisor.prosperity.unemployment_note": "Unemployed ÷ labour force ({vintage}). Metros of {min}+ people.",
+});
 import { rowsHighlight } from "../core/data.js";
 
 const METRO_MIN = 250000;
@@ -18,7 +27,7 @@ export function mount(ctx) {
   el.insertAdjacentHTML("beforeend", tiles([
     { label: "Median income", value: dollars(n.median_income), sub: "per household" },
     { label: "Median home", value: money(n.home_value), sub: `${(n.home_value / n.median_income).toFixed(1)}× income` },
-    { label: "Unemployment", value: pct(n.unemployment), sub: data.vintage },
+    { label: "Unemployment", value: pct(n.unemployment), sub: data.nation.unemployment_vintage || data.vintage },
   ]));
 
   // --- income vs home value -------------------------------------------------------------------------------------
@@ -26,8 +35,9 @@ export function mount(ctx) {
   const aCtl = document.createElement("div");
   aCtl.className = "adv-row";
   aBody.appendChild(aCtl);
-  let level = counties ? "counties" : "metros";
-  segmented(aCtl, { label: "Places", value: level, options: [...(counties ? [{ value: "counties", label: "Counties" }] : []), { value: "metros", label: "Metros" }], onChange: (v) => { level = v; drawAfford(); } });
+  const countyHomes = !!counties?.field("home_value"); // divisions with a published home value (not Canada's)
+  let level = countyHomes ? "counties" : "metros";
+  segmented(aCtl, { label: "Places", value: level, options: [...(countyHomes ? [{ value: "counties", label: TERMS.division.Many }] : []), { value: "metros", label: "Metros" }], onChange: (v) => { level = v; drawAfford(); } });
   for (const [id, label] of [["income", "Income lens"], ["home", "Home value lens"]]) {
     const b = lensButton(app, id, label);
     if (b) aCtl.appendChild(b);
@@ -86,11 +96,12 @@ export function mount(ctx) {
   // --- poverty --------------------------------------------------------------------------------------------------
   let povHist = null;
   if (counties) {
-    const pBody = section(el, { title: "Poverty", note: "Counties by the share of people below the official poverty line. Hover a bar to outline those counties; the table lists them all." });
+    const povTitle = txt("advisor.prosperity.poverty_title"), povRates = txt("advisor.prosperity.poverty_rates");
+    const pBody = section(el, { title: povTitle, note: rich("advisor.prosperity.poverty_note") });
     const pCtl = document.createElement("div");
     pCtl.className = "adv-row";
     pBody.appendChild(pCtl);
-    const lb = lensButton(app, "poverty", "Poverty lens");
+    const lb = lensButton(app, "poverty", `${povTitle} lens`);
     if (lb) pCtl.appendChild(lb);
     const pHost = document.createElement("div");
     pBody.appendChild(pHost);
@@ -99,19 +110,20 @@ export function mount(ctx) {
       for (const r of counties.rows) if (fin(r.v.poverty) && fin(r.v.population)) { a += r.v.poverty * r.v.population; w += r.v.population; }
       return w ? a / w : null;
     })();
+    const povColor = colorScale({ type: "seq", domain: [0, 1], ramp: RAMPS.heat });
     povHist = histogram(pHost, {
       values: counties.rows.map((r) => ({ key: r.key, v: r.v.poverty, w: r.v.population })), bins: 30, domain: [0, 0.45], height: 120,
-      fmt: (v) => fmtShort("pct", v), unitLabel: "counties", label: "Histogram of county poverty rates",
-      colorOf: (_, t) => colorScale({ type: "seq", domain: [0, 1], ramp: RAMPS.heat })(t),
-      markers: fin(usPov) ? [{ v: usPov, label: `Lower 48 ${pct(usPov)}` }] : [],
+      fmt: (v) => fmtShort("pct", v), unitLabel: TERMS.division.many, label: `Histogram of ${TERMS.division.one} ${povRates}`,
+      colorOf: (_, t) => povColor(t),
+      markers: fin(usPov) ? [{ v: usPov, label: `${hasText("advisor.prosperity.nation_marker") ? txt("advisor.prosperity.nation_marker") : NATION.short} ${pct(usPov)}` }] : [],
       onHover: (bin) => link.hover(bin ? rowsHighlight(counties, bin.keys.map((k) => counties.byKey.get(k)), { dim: true }) : null),
     });
     const povTable = createTable(pBody, {
-      caption: "County poverty rates", rank: true, maxHeight: 240, rows: counties.rows.filter((r) => fin(r.v.poverty)), search: "Search counties",
+      caption: `${TERMS.division.One} ${povRates}`, rank: true, maxHeight: 240, rows: counties.rows.filter((r) => fin(r.v.poverty)), search: `Search ${TERMS.division.many}`,
       columns: [
-        { key: "name", label: "County", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
+        { key: "name", label: TERMS.division.One, align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
         { key: "population", label: "People", value: (r) => r.v.population, text: (r) => count3(r.v.population) },
-        { key: "poverty", label: "Poverty", value: (r) => r.v.poverty, text: (r) => pct(r.v.poverty), bar: { max: 0.5, color: "rgba(232,119,74,.4)" } },
+        { key: "poverty", label: povTitle, value: (r) => r.v.poverty, text: (r) => pct(r.v.poverty), bar: { max: 0.5, color: "rgba(232,119,74,.4)" } },
         { key: "income", label: "Income", value: (r) => r.v.income, text: (r) => money(r.v.income) },
       ],
       sort: { key: "poverty", dir: "desc" },
@@ -134,10 +146,10 @@ export function mount(ctx) {
   barList(rBody, { ...rOpts, rows: rentRows(lo), max: rmax, ariaLabel: "Lightest rent burden" });
 
   // --- unemployment ---------------------------------------------------------------------------------------------
-  const uBody = section(el, { title: "Unemployment", note: `Unemployed ÷ civilian labour force (${esc(data.vintage)}). Metros of ${count3(BIG_METRO)}+ people.` });
+  const uBody = section(el, { title: "Unemployment", note: rich("advisor.prosperity.unemployment_note", { vintage: data.vintage, unemployment_vintage: data.nation.unemployment_vintage || "", min: count3(BIG_METRO) }) });
   const uHost = document.createElement("div");
   let uLevel = "states";
-  segmented(uBody, { label: "Areas", value: uLevel, options: [{ value: "states", label: "States" }, { value: "metros", label: "Large metros" }], onChange: (v) => { uLevel = v; drawU(); } });
+  segmented(uBody, { label: "Areas", value: uLevel, options: [{ value: "states", label: TERMS.region.many }, { value: "metros", label: "Large metros" }], onChange: (v) => { uLevel = v; drawU(); } });
   uBody.appendChild(uHost);
   function drawU() {
     uHost.innerHTML = "";
@@ -146,7 +158,11 @@ export function mount(ctx) {
     const high = topBy(lvU.rows, (r) => r.v.unemployment, { n: 8, min });
     const low = topBy(lvU.rows, (r) => r.v.unemployment, { n: 8, min, asc: true });
     const max = Math.max(...high.map((x) => x.v));
-    const mk = (list) => list.map((x) => ({ key: x.r.key, label: x.r.name, sub: uLevel === "metros" ? x.r.sub : "", value: x.v, text: pct(x.v), tone: x.v > n.unemployment * 1.03 ? "bad" : x.v < n.unemployment * 0.97 ? "good" : null, row: x.r }));
+    // Each rate against the nation's of the same year (cities' rates can be older than the states': Malaysia).
+    const mk = (list) => list.map((x) => {
+      const nv = nationalUnemployment(n, x.r.v);
+      return { key: x.r.key, label: x.r.name, sub: uLevel === "metros" ? x.r.sub : "", value: x.v, text: pct(x.v), tone: x.v > nv * 1.03 ? "bad" : x.v < nv * 0.97 ? "good" : null, row: x.r };
+    });
     const o = { max, onHover: (r) => link.hover(r ? rowsHighlight(lvU, [r.row]) : null), onClick: (r) => lvU.focus(r.row) };
     uHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Highest</h4>`);
     barList(uHost, { ...o, rows: mk(high) });
@@ -155,13 +171,10 @@ export function mount(ctx) {
   }
   drawU();
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["acs_1yr", "acs_5yr"], [
-    `Metro and state figures are ${esc(data.vintage)}; county figures are ${esc(data.countyVintage)} (five years pooled) and run lower in fast-rising markets.`,
-    "Home values are owners' own estimates of what their home would sell for (ACS), not sale prices.",
-    "Rent ÷ income compares two medians from different households; it is a rough guide, not the share of renters who are cost-burdened.",
-    "Poverty uses the official federal thresholds, which are the same everywhere and do not adjust for local living costs.",
-    ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} of the smallest counties are smaller than one hex, so selecting them outlines nothing on the map.`] : []),
-  ]));
+  el.insertAdjacentHTML("beforeend", editionSources(data, "advisor.prosperity", {
+    vintage: data.vintage, county_vintage: data.countyVintage, census_vintage: data.nation.census_vintage || data.vintage,
+    unemployment_vintage: data.nation.unemployment_vintage || "", income_vintage: data.nation.income_vintage || data.nation.census_vintage || data.vintage,
+  }, data.countiesOffMap ? [`${int(data.countiesOffMap)} of the smallest ${esc(TERMS.division.many)} are smaller than one hex, so selecting them outlines nothing on the map.`] : []));
 
   return {
     onMapHover(h) {

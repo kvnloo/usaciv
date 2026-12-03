@@ -14,6 +14,7 @@
 import { prepareNetwork, prepareRoutes, portTier, airportTier } from "../../render/art/improvements.js";
 import { prepareCellSet, fortKind, isAirfieldName } from "../../render/art/sites.js";
 import { metroSpill } from "../../render/art/city.js";
+import { VIEW } from "../../app/text.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -36,6 +37,14 @@ export const WONDER_MOTIF_BY_ID = {
   "nps-STLI": "statue", "nhl-66000808": "mission", "nhl-84003872": "gantry", "nhl-66000899": "mound",
   "nhl-66000496": "adobe", "nhl-87002652": "ballpark", "nps-INDE": "brickhall", "nhl-66000826": "rotunda",
   "nps-MORU": "carved", "nhl-66000377": "quarter", "nps-WRBR": "flight", "nps-GOSP": "spike",
+  // the Canadian edition (Parks Canada BAIDs, geographical-names ids)
+  "parks-ca-100092": "peak", "parks-ca-100244": "peak", "parks-ca-100505-100205": "peak", "parks-ca-100815": "peak",
+  "parks-ca-100429": "peak", "parks-ca-100253": "peak",
+  "parks-ca-100324": "coast", "parks-ca-100322": "coast", "parks-ca-100105": "coast", "parks-ca-100337": "coast",
+  "parks-ca-100201": "coast", "parks-ca-100111": "coast",
+  "parks-ca-100157": "forest", "parks-ca-100373": "forest", "parks-ca-100257": "forest",
+  "parks-ca-100383": "coast", "parks-ca-100162": "coast", "nhs-ERFGB": "dam", "nhs-FEZXH": "dam", "nhs-ERFFZ": "dam",
+  "nhs-ERFEV": "quarter", "nhs-CBUWL": "flight", "nhs-ACPWE": "coast", "nhs-JDGUF": "coast",
 };
 const UNI_MOTIFS = ["hall", "redhall", "spire"];
 
@@ -75,7 +84,7 @@ export const SITE_RULES = {
 export function createModel(w) {
   const m = {
     w, version: 0, data: {},
-    net: null, ports: [], airports: [], installations: [], ranges: [], parks: [], wonders: [], routes: [],
+    net: null, ports: [], airports: [], hubs: [], installations: [], ranges: [], parks: [], wonders: [], routes: [],
     rangeById: new Map(),
     _vis: new Map(),
   };
@@ -91,6 +100,7 @@ export function createModel(w) {
         const tier = airportTier(a);
         return { kind: "airport", data: a, cell: a.cell, tier, prio: 400 + tier * 1000 + k, minRpx: SITE_RULES.airport.minRpx(tier), pref: towards(w, a, 30) };
       });
+      m.hubs = [...m.ports, ...m.airports];
     } else if (name === "military") {
       m.installations = (data?.installations || []).filter(okCell(w)).map((f, k) => ({
         kind: "fort", data: f, cell: f.cell, tier: f.tier, fort: fortKind(f.component), prio: 200 + k,
@@ -106,7 +116,8 @@ export function createModel(w) {
       m.parks = (data?.wonders || []).filter((x) => x.kind === "natural" && Array.isArray(x.cells) && x.cells.length > 1)
         .map((x) => ({ wonder: x, ...prepareCellSet(w, x.cells) }));
     } else if (name === "trade") {
-      m.routes = data ? prepareRoutes(w, data) : [];
+      // An edition can keep every arc on one side (manifest view.trade_arcs_one_side; Canada's curve north, over Canada).
+      m.routes = data ? prepareRoutes(w, data, { oneSide: !!VIEW.trade_arcs_one_side }) : [];
     }
     place(m);
     m._vis.clear();
@@ -274,16 +285,33 @@ export function visibleSites(m, layerId, items, Rpx) {
   const s = b / m.w.grid.R; // css px per km
   const cand = items.filter((it) => b >= it.minRpx).sort((p, q) => p.prio - q.prio);
   out = [];
-  const kept = [];
+  let maxR = 0;
+  for (const it of cand) {
+    const r = siteSize(it, b) / 2;
+    if (r > maxR) maxR = r;
+  }
+  const invCell = 1 / Math.max(12, maxR * 2 * 0.62 + 1);
+  const buckets = new Map();
   for (const it of cand) {
     const r = siteSize(it, b) / 2;
     const x = it.x * s, y = it.y * s;
+    const gx = Math.floor(x * invCell), gy = Math.floor(y * invCell);
     let ok = true;
-    for (const [kx, ky, kr] of kept) {
-      if ((kx - x) ** 2 + (ky - y) ** 2 < ((kr + r) * 0.62) ** 2) { ok = false; break; }
+    outer: for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const list = buckets.get(`${gx + dx},${gy + dy}`);
+        if (!list) continue;
+        for (let q = 0; q < list.length; q += 3) {
+          const ddx = list[q] - x, ddy = list[q + 1] - y, lim = (list[q + 2] + r) * 0.62;
+          if (ddx * ddx + ddy * ddy < lim * lim) { ok = false; break outer; }
+        }
+      }
     }
     if (!ok) continue;
-    kept.push([x, y, r]);
+    const bkey = `${gx},${gy}`;
+    let list = buckets.get(bkey);
+    if (!list) buckets.set(bkey, (list = []));
+    list.push(x, y, r);
     out.push(it);
   }
   if (m._vis.size > 400) m._vis.clear();

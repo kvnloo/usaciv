@@ -343,6 +343,8 @@ const ALIAS = {
   "c-edu0": "less_than_hs", "c-edu1": "high_school", "c-edu2": "some_college", "c-edu3": "bachelors", "c-edu4": "graduate",
   "c-local": "born_in_state", "c-newcomer": "other_state", "c-abroad": "native_abroad", "c-immigrant": "foreign_born",
   car: "drove_alone", bike: "other", artist: "scholar", worker: "maker", adult: "midlife", senior: "elder",
+  // the Canadian edition's generation status: born in Canada to Canadian-born parents, with a parent born abroad, abroad
+  third_plus: "born_in_state", second: "native_abroad", first: "foreign_born",
 };
 
 export function citizenKind(id) {

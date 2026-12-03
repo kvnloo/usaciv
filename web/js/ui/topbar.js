@@ -7,10 +7,13 @@ export function renderTopbar(nation) {
   const items = statDefs(nation).map((d) => {
     const ic = d.yield ? glyph(d.yield, 17) : icon(d.iconId, d.emoji, { size: 17 });
     const value = fmtStat(d, d.value);
-    const tip = `${d.name}: ${d.description} Click for the report.`;
+    // Canadian stats come from different years (ui/yieldReport.js statDefs): each shows its year, as '21.
+    const when = d.period ? ` (${d.period})` : "";
+    const year = d.year ? `<span class="stat-yr" aria-hidden="true">’${esc(String(d.year).slice(-2))}</span>` : "";
+    const tip = `${d.name}${when}: ${d.description} Click for the report.`;
     return `<button type="button" class="yield" data-report="${esc(d.key)}" aria-expanded="false" aria-haspopup="dialog" aria-controls="yield-report"
-      title="${esc(tip)}" aria-label="${esc(d.name)}: ${esc(value)}. Open the report">
-      <span class="ico" style="color:${esc(d.color)}">${ic}</span><span style="color:${esc(d.color)}">${esc(value)}</span><span class="caret" aria-hidden="true"></span></button>`;
+      title="${esc(tip)}" aria-label="${esc(d.name)}${esc(when)}: ${esc(value)}. Open the report">
+      <span class="ico" style="color:${esc(d.color)}">${ic}</span><span style="color:${esc(d.color)}">${esc(value)}</span>${year}<span class="caret" aria-hidden="true"></span></button>`;
   });
   const el = document.getElementById("yields");
   el.innerHTML = items.join("");
@@ -20,11 +23,12 @@ export function renderTopbar(nation) {
   if (typeof ResizeObserver === "function") new ResizeObserver(check).observe(el);
   check();
   watchBarOverflow(document.getElementById("topbar"));
+  watchBarOverflow(el); // phones give the yields a row of their own that scrolls sideways
   document.getElementById("turn").innerHTML = `Turn <b>${esc(nation.year ?? "")}</b> · ${esc(nation.vintage || "")}`;
 }
 
-// Phones scroll the whole bar sideways. Mark which ends have more to show (.more-l / .more-r) so CSS can fade
-// them: without a cue the yields look cut off after the second or third value.
+// A strip that scrolls sideways (the yields row on phones): mark which ends have more to show (.more-l / .more-r)
+// so CSS can fade them. Without a cue the yields look cut off after the fourth or fifth value.
 function watchBarOverflow(bar) {
   if (!bar || bar.dataset.overflowWatch) return;
   bar.dataset.overflowWatch = "1";

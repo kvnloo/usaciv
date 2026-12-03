@@ -4,10 +4,18 @@ import { money, dollars, pct, int, signedPct, count3, fmtShort } from "../core/f
 import { barList, rampLegend, sizeLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { createScatter } from "../core/scatter.js";
-import { section, tiles, segmented, selectBox, sourcesHtml, frameBtn } from "../core/view.js";
+import { section, tiles, segmented, selectBox, editionSources, frameBtn } from "../core/view.js";
 import { rowsHighlight } from "../core/data.js";
 import { icon } from "../../../ui/icon.js";
 import { hasIcon } from "../../../icons.js";
+import { edition } from "../../../app/edition.js";
+import { LABEL_YEARS, NATION, defaults, rich, txt } from "../../../app/text.js";
+
+defaults({
+  "advisor.economy.gdp_kicker": "{name}",
+  "advisor.economy.gdp_note": "Value added by each industry, where the work is done. Hover an industry to light up the regions where it is the biggest share of the economy; click it to rank the metros that specialise in it.",
+  "advisor.economy.workers_note": "Employed residents by industry, where they live. Hover an industry to light up the regions where it is the biggest share of jobs; click it to rank the metros that specialise in it.",
+});
 
 export const METRO_MIN = 250000;
 const short = (s) => String(s || "").replace(/\s*\(.*\)\s*$/, "");
@@ -23,25 +31,35 @@ export function mount(ctx) {
   const jobInd = Object.keys(nation.industries || {});
 
   // --- headline -------------------------------------------------------------------------------------------------
+  const byGdp = Object.values(gdpInd).some(fin);
+  // Canadian GDP by industry is at basic prices (provinces and territories): shares divide by the basic-price total.
+  const gdpBase = n.gdp_basic ?? n.gdp;
   const topInd = Object.entries(gdpInd).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1])[0];
+  const topJob = Object.entries(n.jobs || {}).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1])[0];
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: `GDP ${n.gdp_year || ""}`, value: money(n.gdp), sub: "current dollars" },
-    { label: "Per person", value: money(ratio(n.gdp, n.population)), sub: "GDP ÷ residents" },
-    { label: "Top industry", value: topInd ? short(nation.gdp_industries?.[topInd[0]] || topInd[0]) : "–", sub: topInd ? `${pct(topInd[1] / n.gdp)} of GDP` : "" },
+    { label: `GDP ${n.gdp_year || ""}`, value: money(n.gdp), sub: `current ${edition.currency?.words || "dollars"}` },
+    { label: "Per person", value: money(ratio(n.gdp, n.gdp_population ?? n.population)), sub: "GDP ÷ residents" },
+    byGdp || !topJob
+      ? { label: "Top industry", value: topInd ? short(nation.gdp_industries?.[topInd[0]] || topInd[0]) : "–", sub: topInd ? `${pct(topInd[1] / gdpBase)} of GDP${LABEL_YEARS && n.gdp_industry_year ? ` (${n.gdp_industry_year})` : ""}` : "" }
+      : { label: "Top industry", value: short(nation.industries?.[topJob[0]] || topJob[0]), sub: `${pct(topJob[1] / n.employed)} of workers` },
   ]));
 
   // --- GDP by industry ------------------------------------------------------------------------------------------
   const stRows = data.levels.states.rows;
-  const indBody = section(el, { title: "GDP by industry", kicker: "United States", note: "Value added by each industry, where the work is done. Hover an industry to light up the states where it is the biggest share of the economy; click it to rank the metros that specialise in it." });
-  const indRows = Object.entries(gdpInd).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({
-    key: k, label: short(nation.gdp_industries?.[k] || k), full: nation.gdp_industries?.[k], value: v, text: money(v), sub: pct(v / n.gdp), icon: indIcon(k),
+  const indBody = section(el, byGdp
+    ? { title: "GDP by industry", kicker: txt("advisor.economy.gdp_kicker", { name: NATION.name, year: n.gdp_industry_year ?? "" }), note: rich("advisor.economy.gdp_note") }
+    : { title: "Workers by industry", kicker: NATION.name, note: rich("advisor.economy.workers_note") });
+  const indRows = byGdp ? Object.entries(gdpInd).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({
+    key: k, label: short(nation.gdp_industries?.[k] || k), full: nation.gdp_industries?.[k], value: v, text: money(v), sub: pct(v / gdpBase), icon: indIcon(k),
+  })) : Object.entries(n.jobs || {}).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({
+    key: k, label: short(nation.industries?.[k] || k), full: nation.industries?.[k], value: v, text: count3(v), sub: pct(v / n.employed), icon: indIcon(k),
   }));
   const states = app.data.states || [];
   const indBars = barList(indBody, {
-    rows: indRows, ariaLabel: "GDP by industry",
+    rows: indRows, ariaLabel: byGdp ? "GDP by industry" : "Workers by industry",
     onHover: (r) => {
       if (!r) return link.hover(null);
-      const top = states.map((s, i) => ({ i, v: ratio(s.gdp_by_industry?.[r.key], s.gdp) })).filter((x) => fin(x.v)).sort((a, b) => b.v - a.v).slice(0, 8);
+      const top = states.map((s, i) => ({ i, v: byGdp ? ratio(s.gdp_by_industry?.[r.key], s.gdp_basic ?? s.gdp) : ratio(s.jobs?.[r.key], s.employed) })).filter((x) => fin(x.v)).sort((a, b) => b.v - a.v).slice(0, 8);
       link.hover({ states: new Set(top.map((x) => x.i)), dimOthers: true });
     },
     onClick: (r) => { setIndustry(r.key === "government" ? "public_admin" : r.key); specBody.scrollIntoView({ behavior: "smooth", block: "start" }); },
@@ -90,7 +108,7 @@ export function mount(ctx) {
   });
 
   // --- specialisation -------------------------------------------------------------------------------------------
-  const specBody = section(el, { title: "Who specialises in what", note: `Location quotient: the share of a metro's employed residents in the industry ÷ the U.S. share. ×2 means twice as concentrated as the country. Metros of ${count3(METRO_MIN)}+ people; the 15 most specialised are outlined on the map.` });
+  const specBody = section(el, { title: "Who specialises in what", note: `Location quotient: the share of a metro's employed residents in the industry ÷ the ${NATION.adj} share. ×2 means twice as concentrated as the country. Metros of ${count3(METRO_MIN)}+ people; the 15 most specialised are outlined on the map.` });
   let industry = params.industry && jobInd.includes(params.industry) ? params.industry : "manufacturing";
   const indSel = selectBox(specBody, {
     label: "Industry", value: industry,
@@ -136,7 +154,7 @@ export function mount(ctx) {
     x: { label: "GDP per person", fmt: (v) => money(v), log: true },
     y: { label: "Population growth", fmt: (v) => fmtShort("signed", v) },
     size: { label: "Population", fmt: count3, max: 15, min: 2 },
-    refY: [{ v: n.growth ?? 0, label: `U.S. ${signedPct(n.growth)}` }],
+    refY: [{ v: n.growth ?? 0, label: `${NATION.short} ${signedPct(n.growth)}` }],
     onHover: (p) => { link.hover(p ? rowsHighlight(metros, [p.row]) : null); bubbles.setHot(p ? p.key : null); table.setHot(p ? p.key : null, false); },
     onClick: (p) => app.selectCity(p.row.ref),
     onBrush: (set) => {
@@ -153,7 +171,7 @@ export function mount(ctx) {
   function brushSummary(sel) {
     const pop = sel.reduce((a, r) => a + (r.v.population || 0), 0);
     const gdp = sel.reduce((a, r) => a + (r.v.gdp || 0), 0);
-    return `<b>${sel.length}</b> metros selected · ${count3(pop)} people · ${money(gdp)} GDP (${pct(gdp / n.gdp)} of U.S.) ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>`;
+    return `<b>${sel.length}</b> metros selected · ${count3(pop)} people · ${money(gdp)} GDP (${pct(gdp / n.gdp)} of ${esc(NATION.short)}) ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>`;
   }
   brushInfo.addEventListener("click", (e) => { if (e.target.closest("[data-clear]")) { scatter.setSelected(null); link.base(specHighlight()); bubbles.setSelected(null); brushInfo.innerHTML = ""; } });
 
@@ -194,18 +212,19 @@ export function mount(ctx) {
     ], { key: "lq", dir: "desc" });
     specTable.setRows(list);
     const us = ratio(n.jobs?.[k], n.employed);
-    specInfo.innerHTML = `U.S.: <b>${pct(us)}</b> of employed residents (${count3(n.jobs?.[k])} people) work in ${esc(short(nation.industries[k]).toLowerCase())}.`;
+    specInfo.innerHTML = `${esc(NATION.short)}: <b>${pct(us)}</b> of employed residents (${count3(n.jobs?.[k])} people) work in ${esc(short(nation.industries[k]).toLowerCase())}.`;
     if (!scatter.selected) link.base(specHighlight());
-    indBars.setSelected(k === "public_admin" ? "government" : k);
+    // GDP tables that call public administration "government" (the U.S.) select that bar; Canada's keeps public_admin.
+    indBars.setSelected(byGdp && k === "public_admin" && !("public_admin" in gdpInd) && "government" in gdpInd ? "government" : k);
     drawScatter();
   }
   setIndustry(industry);
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["bea_gdp", "acs_1yr", "pep_population", "cbsa_delineation"], [
-    "GDP is counted where the work is done (BEA); jobs and specialisation are counted where workers live (ACS), so a commuter suburb's workers count in its own metro.",
-    `GDP is ${esc(nation.gdp_vintage || "BEA")} while population is ${esc(nation.vintage || "ACS")}: per-person figures divide numbers a year apart.`,
-    "Metro GDP sums the member counties of each metro (OMB 2023 delineation); BEA suppresses some industry figures for small areas, so metro industry GDP is incomplete and not used here.",
-  ]));
+  el.insertAdjacentHTML("beforeend", editionSources(data, "advisor.economy", {
+    gdp_industry_year: n.gdp_industry_year ?? "", gdp_year: n.gdp_year ?? "", year: nation.year ?? "", vintage: nation.vintage || "",
+    gdp_vintage: nation.gdp_vintage || "", unemployment_vintage: nation.unemployment_vintage || "",
+    metro_gdp_year: rows.find((r) => fin(r.v.gdp) && r.ref.gdp_year)?.ref.gdp_year ?? "an earlier year",
+  }));
 
   return {
     onMapHover(h) {

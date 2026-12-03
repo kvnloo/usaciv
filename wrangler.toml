@@ -1,0 +1,6 @@
+# Cloudflare Pages settings for the deployed site (docs/DEPLOY.md). The site is static; its one Function,
+# functions/data/ratings.json.js, keeps the ratings people give the maps in the world view (docs/RATINGS.md).
+name = "usaciv"
+pages_build_output_dir = "dist/usaciv"
+compatibility_date = "2026-11-26"
+

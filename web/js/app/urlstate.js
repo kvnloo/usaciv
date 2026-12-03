@@ -21,6 +21,30 @@ export function formatHash(o) {
   return parts.length ? "#" + parts.join("&") : "";
 }
 
+/**
+ * Earth was a page of its own for a while, with every edition's places in its addresses: #city=ca.ca-535,
+ * #state=us.TX, #nation=my, and a view in its own km. Such a link names its edition: the address is rewritten as that
+ * edition's page reads it (#city=ca-535, #state=TX), and the id is returned with it: {id, hash}. Its view is
+ * dropped: the place is flown to. Null when the hash names none of the editions `known` (their ids) that way.
+ */
+export function adoptEarthLink(hashText, known) {
+  const hash = new URLSearchParams(String(hashText || "").replace(/^#/, ""));
+  let id = null;
+  for (const key of ["city", "state"]) {
+    const [ed, ...rest] = (hash.get(key) || "").split(".");
+    if (!rest.length || !known.includes(ed)) continue;
+    id ??= ed;
+    if (ed === id) hash.set(key, rest.join("."));
+    else hash.delete(key);
+  }
+  if (known.includes(hash.get("nation"))) id ??= hash.get("nation");
+  if (!id) return null;
+  for (const key of ["nation", "land", "at"]) hash.delete(key);
+  const text = hash.toString();
+  return { id, hash: text ? `#${text}` : "" };
+}
+
+
 const sig = (o) => `${o.lens || ""}|${o.city || ""}|${o.state || ""}`;
 
 /**

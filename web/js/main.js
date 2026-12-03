@@ -1,9 +1,14 @@
+import { DATA_URL, DEFAULT_EDITION, EDITIONS, EDITION_ID, ON_EARTH, dataURL, declares, edition } from "./app/edition.js";
+import { EARTH, declareCanonical, editionUrl, pinEditionInUrl, worldUrl } from "./app/home.js";
+import { formatHash } from "./app/urlstate.js";
+import { VIEW, defaults, txt } from "./app/text.js";
 import { Camera } from "./camera.js";
-import { prepareWorld, applyLens, stateIndex } from "./world.js";
+import { prepareWorld, applyLens, isCapital, stateIndex } from "./world.js";
 import * as mapRender from "./render/map.js";
 import { drawBanners } from "./render/banners.js";
 import { renderTopbar } from "./ui/topbar.js";
 import { showCellTooltip, showCityTooltip, showHtmlTooltip, hideTooltip } from "./ui/tooltip.js";
+import { esc, popShort } from "./format.js";
 import { initLensDock, formatLensValue, lensValueAt } from "./ui/lenses.js";
 import { openCityPanel, closeCityPanel } from "./ui/cityPanel.js";
 import { openStatePanel } from "./ui/statePanel.js";
@@ -17,19 +22,27 @@ import { createEmitter, createHashState, createModes, createUi, createMapToggles
 import { drawHighlight, drawOverlays, invalidateHighlight, highlightBounds } from "./render/overlays.js";
 import { resourceFilterSig, layerActive, layerError, Z as LAYER_Z } from "./render/map.js";
 import { installExtensions } from "./ext/index.js";
-import { initShare } from "./app/share.js";
+import { initShare, shareLink } from "./app/share.js";
 import { initHelp } from "./app/help.js";
+import { createTapCard } from "./ui/tapCard.js";
+import { initMobile } from "./ui/mobile.js";
+import { editionIcon, fitMenu, menuLabel } from "./ui/mapPicker.js";
 
 const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
 
+// Data files come from the edition's own folder (app/edition.js). An optional file its manifest does not declare is
+// never requested: it loads as null and its feature stays off. A declared file that fails to load is reported.
 async function loadJSON(name, optional = false) {
+  if (optional && !declares(name)) return null;
+  const url = dataURL(name);
   try {
-    const r = await fetch(`data/${name}.json`);
-    if (!r.ok) throw new Error(`data/${name}.json: HTTP ${r.status}`);
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${url.pathname}: HTTP ${r.status}`);
     return await r.json();
   } catch (err) {
-    if (optional) return null;
-    throw err;
+    if (!optional) throw err;
+    console.error(`could not load ${name}.json`, err);
+    return null;
   }
 }
 
@@ -47,9 +60,34 @@ const CACHE_MARGIN = 160; // css px of map rendered beyond each edge of the view
 const PAN_LEAD = 0.6; // a pan that runs off the cache re-renders it shifted this share of the margin ahead
 const DOUBLE_MS = 260;
 const SELECT_ANIM_MS = 33; // ~30 fps while a state's border highlight animates
+const FAR_OUT = 0.62; // of the home fit's scale: further out than this, Earth has the screen and the country its name
+const LENS_DIM = 0.5; // how far the other editions' hexes sink into the sea's colour while a lens is on
 const isMobile = () => matchMedia("(max-width: 700px)").matches;
+// Phones and tablets draw the map at no more than 2 device px per css px: a 3x screen would paint 2.25x the pixels
+// of 2x (about 3x slower static renders and 2.25x the canvas memory) for detail a finger-sized view barely shows.
+const MAX_TOUCH_DPR = 2;
+const coarsePointer = () => matchMedia("(pointer: coarse)").matches;
+defaults({ "load.error_hint": "Rebuild the data (see the README) and serve web/ over HTTP." });
 
 async function main() {
+  // The map menu (ui/mapPicker.js) names this edition and lists the others. ext/ports adds the world map and the
+  // community maps to it, and shows the same menu above a community map.
+  const picker = document.getElementById("country-picker");
+  picker.replaceChildren(...EDITIONS.map((e) => new Option(menuLabel(editionIcon(e), e.name), e.id)));
+  picker.value = EDITION_ID;
+  fitMenu(picker);
+  document.fonts?.ready?.then(() => fitMenu(picker));
+  pinEditionInUrl(EDITION_ID);
+  // Another edition is a page of its own. Every other entry of the menu belongs to ext/ports.
+  picker.onchange = () => {
+    if (EDITIONS.some((e) => e.id === picker.value)) location.assign(editionUrl(picker.value, DEFAULT_EDITION));
+  };
+  // Earth's address (?map=earth) is this page too, opened on the whole map: every edition's page has the rest of the
+  // world around its own map (earth/around.js).
+  document.title = ON_EARTH ? `EarthCiv — Earth: every edition on one map` : edition.title || edition.name;
+  if (edition.description && !ON_EARTH) document.querySelector('meta[name="description"]')?.setAttribute("content", edition.description);
+  declareCanonical(ON_EARTH ? EARTH.id : EDITION_ID, DEFAULT_EDITION);
+  document.getElementById("map").setAttribute("aria-label", edition.map_label || `Hex map of ${edition.name}`);
   const [world, cities, nation, lenses, sources, resources, statesData] = await Promise.all([
     loadJSON("world"), loadJSON("cities"), loadJSON("nation"),
     loadJSON("lenses", true), loadJSON("sources", true), loadJSON("resources", true), loadJSON("states", true),
@@ -64,6 +102,7 @@ async function main() {
   const states = Array.isArray(statesData) ? statesData : null;
   const lensById = new Map(lensFile.lenses.map((l) => [l.id, l]));
   const cityById = new Map(cities.map((c) => [c.id, c]));
+  const ownCapital = cities.find((c) => isCapital(c) && c.cell != null) || null;
   const overlays = []; // app.registerOverlay(), sorted by z
   const staticLayers = []; // app.registerStaticLayer(), sorted by z (stable): drawn inside the cached static map
   const events = createEmitter();
@@ -88,7 +127,26 @@ async function main() {
   let animTimer = 0;
   let lastCamSig = "";
   let lastUrlCamSig = "";
+  let topbarH = TOPBAR_H; // the top bar's height (phones stack it in two rows), measured in resize()
+  // Earth around this edition's map (earth/around.js), once its files have loaded; null before, and for good where
+  // there are none (an edition that is not on Earth, a copy of the site without them). Until that is known the
+  // camera may go anywhere: a link can name a view beyond this edition's own map.
+  let around = null;
+  let farHover = null; // around.pick(): the other edition, or the country without one, under the pointer
+  let farHits = []; // the plates of the other editions' cities drawn in the last frame
+  let earthMinimap = null; // the whole plane in small, shown in place of this map's own while the view is far out
+  let earthState = "loading";
+  cam.bounds = null;
   const perf = { static: [], frame: [], warm: [] }; // ms per static render / frame / idle warm-up strip
+  // What a mouse would see by hovering, for a finger (showTapCard below); the tapped hex stays outlined meanwhile.
+  const tapCard = createTapCard({
+    onHide: () => {
+      if (farHover) { farHover = null; requestDraw(); }
+      if (state.hoverCell < 0) return;
+      state.hoverCell = -1;
+      requestDraw();
+    },
+  });
 
   const minimap = new Minimap(document.getElementById("minimap"), w, cam, (x, y) => {
     userMoved = true;
@@ -116,9 +174,10 @@ async function main() {
     }
     return `${l.id}:${vis}:${sig}`;
   }).join(";");
+  const coloursSig = () => `${state.lens?.id ?? "terrain"}|${state.band ? state.band.join(",") : ""}`;
   const cacheKey = () =>
     `${state.lens?.id ?? "terrain"}|${state.band ? state.band.join(",") : ""}|${state.showResources ? 1 : 0}|${dpr}|${cam.w}x${cam.h}` +
-    `|${state.selectedCity?.id ?? ""}|${resourceFilterSig(state.resourceFilter)}|${layersSig()}`;
+    `|${state.selectedCity?.id ?? ""}|${resourceFilterSig(state.resourceFilter)}|${layersSig()}|${around ? "earth" : ""}`;
 
   // lead: [-1|0|1, -1|0|1], the direction a pan ran off the cache; the new cache reaches further that way (and less
   // the other way, same size), so a steady pan re-renders less often.
@@ -138,10 +197,22 @@ async function main() {
       cache.cv.height = H;
     }
     const hitsOut = {};
-    drawStatic(cctx, vp, w, {
+    const own = {
       lens: state.lens, showResources: state.showResources, resourceFilter: state.resourceFilter, selectedCity: state.selectedCity, hits: hitsOut,
       layers: staticLayers, app,
-    });
+    };
+    // A view of nothing but this edition's own map is drawn as it always was. Any other is Earth, with this map
+    // drawn over the hexes that are its own.
+    if (around && !around.pure(vp)) {
+      perf.stages = {};
+      around.paint(cctx, vp, (c) => drawStatic(c, vp, w, { ...own, edgeFog: false }), {
+        sig: coloursSig(), timings: perf.stages,
+        // A lens is this edition's figures: the other editions' terrain steps back, so it is not read as values.
+        dim: state.lens ? LENS_DIM : 0,
+        // This edition's own name goes across its land only well out of its home view (FAR_OUT of the fit).
+        ownName: ownNameShown(s),
+      });
+    } else drawStatic(cctx, vp, w, { ...own, edgeFog: !around });
     cache.hits = { resources: hitsOut.resources || [] };
     cache.vp = vp;
     cache.key = cacheKey();
@@ -234,20 +305,52 @@ async function main() {
     const [dx, dy] = cam.toScreen(vp.x0, vp.y0);
     ctx.drawImage(cache.cv, dx, dy, vp.cssW * k, vp.cssH * k);
 
+    // Plates of cities beside an open dock stay clear of it (desktop docks only; phones use a bottom sheet). A plate
+    // set below its city ends above the lens dock (12 + 39 px) or a phone's bottom bar (56 px), and the capital and
+    // the plates that fill empty regions also stay below the top bar.
+    const d = isMobile() ? null : dockState();
+    state.bannerBounds = { ...(d && d.open ? { x0: d.l, x1: cam.w - d.r } : null), y0: topbarH, y1: cam.h - 56 };
+
     const s = cam.scale;
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (cam.w / 2 - cam.x * s), dpr * (cam.h / 2 - cam.y * s));
     drawOverlay(ctx, cam, w, state);
     if (state.highlight) drawHighlight(ctx, cam, w, state, { resourceHits: cache.hits.resources, items: resources?.items, cityById });
     if (overlays.length) drawOverlays(ctx, cam, overlays, app, { dpr, zMax: 100 });
+    if (around && farHover) around.drawMarks(ctx, cam, dpr, farHover);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // Plates of cities beside an open dock stay clear of it (desktop docks only; phones use a bottom sheet).
-    const d = isMobile() ? null : dockState();
-    state.bannerBounds = d && d.open ? { x0: d.l, x1: cam.w - d.r } : null;
-    hits = drawBanners(ctx, cam, w, state, nation.yields, nation);
+    // Far out, where the country carries its name, only its capital keeps a plate (and a selected city its own).
+    // That plate is then laid out with the other editions' capitals, so two capitals close together both show.
+    const named = !!around?.named(cam) && cam.scale < fitScale() * (FAR_OUT + 0.05);
+    const joint = named && !state.selectedCity && !modes.mode;
+    state.bannerBudget = named ? 0 : undefined;
+    hits = joint ? [] : drawBanners(ctx, cam, w, state, nation.yields, nation);
+    // The other editions' cities, where this edition's own plates leave room.
+    farHits = [];
+    if (around && !modes.mode) {
+      const plates = around.drawPlates(ctx, cam, {
+        taken: hits, bannerBounds: state.bannerBounds, hoverCity: farHover?.city, capital: joint ? ownCapital : null,
+      });
+      for (const h of plates) {
+        if (h.city.own) hits.push({ ...h, city: h.city.own });
+        else farHits.push(h);
+      }
+    }
     if (overlays.length) drawOverlays(ctx, cam, overlays, app, { dpr, zMin: 100 });
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    minimap.draw();
+    drawMinimap();
     record(perf.frame, performance.now() - t0);
+  }
+
+  // This map's own minimap while the view is on it; the whole plane's once the view is far out or somewhere else.
+  const minimapEl = document.getElementById("minimap");
+  function drawMinimap() {
+    const far = !!earthMinimap && (cam.x < 0 || cam.y < 0 || cam.x > world.width || cam.y > world.height || cam.scale < cam.fitScale * 0.55);
+    if (earthMinimap && earthMinimap.canvas.hidden === far) {
+      earthMinimap.canvas.hidden = !far;
+      minimapEl.hidden = far;
+    }
+    if (far) earthMinimap.draw();
+    else minimap.draw();
   }
 
   function frame(now) {
@@ -293,6 +396,11 @@ async function main() {
   const HOME_M = 190; // fallback frame if the world has no owned cells: world.json margin is 200 km
   const HOME_PAD_X = 92;
   const HOME_PAD_Y = 26;
+  // An edition whose cities run along the bottom of its home view, where the lens dock and the minimap sit, keeps
+  // its home fit above the lens dock (manifest view.home_dock_band, css px; Canada: 30, the dock's 12 + 39 px less
+  // HOME_PAD_Y), as phones stop above theirs, so its banners there are not drawn under the dock. The U.S. edition's
+  // bottom corners are Baja and the Gulf: 0.
+  const HOME_DOCK_BAND = VIEW.home_dock_band ?? 0;
   const landBox = (() => {
     const g = w.grid, own = w.raw.owner;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -307,13 +415,19 @@ async function main() {
     if (!Number.isFinite(x0)) return { x0: HOME_M, y0: HOME_M, x1: world.width - HOME_M, y1: world.height - HOME_M };
     return { x0: x0 - g.R, y0: y0 - g.R, x1: x1 + g.R, y1: y1 + g.R };
   })();
+  // A tall country whose people live in its south opens on less of its far north (manifest view.home_crop_north: the
+  // share of the land's height, from its northern edge, that the home view leaves out; Canada: part of the Arctic
+  // islands), so its cities are not squeezed into a strip along the bottom. Zoom levels in links, and the furthest
+  // zoom-out, stay relative to the whole land's fit.
+  const HOME_CROP_NORTH = Math.min(0.5, Math.max(0, Number(VIEW.home_crop_north) || 0));
+  const homeBox = { ...landBox, y0: landBox.y0 + (landBox.y1 - landBox.y0) * HOME_CROP_NORTH };
   // Portrait phones: the whole country would be a thin strip between big bands of fog, so start closer in.
   const isPortraitPhone = () => cam.w <= 700 && cam.h > cam.w * 1.15;
   const PORTRAIT_ZOOM = 1.3; // the country fills the width (Maine and Washington crop a little; banners stay on screen)
-  // The scale that frames the whole land in the visible area (URL zoom levels are relative to it).
-  const fitIn = (a, padFrac = 0.1) => {
+  // The scale that frames the whole land (or `box`) in the visible area (URL zoom levels are relative to the land's).
+  const fitIn = (a, padFrac = 0.1, box = landBox) => {
     const padX = Math.min(HOME_PAD_X, (a.x1 - a.x0) * padFrac);
-    const s = Math.min((a.x1 - a.x0 - 2 * padX) / (landBox.x1 - landBox.x0), (a.y1 - a.y0 - 2 * HOME_PAD_Y) / (landBox.y1 - landBox.y0));
+    const s = Math.min((a.x1 - a.x0 - 2 * padX) / (box.x1 - box.x0), (a.y1 - a.y0 - 2 * HOME_PAD_Y) / (box.y1 - box.y0));
     return s > 0 && Number.isFinite(s) ? s : cam.scale || 1;
   };
   const fitScale = () => fitIn(visibleArea(false, false));
@@ -323,14 +437,21 @@ async function main() {
     const base = fs * (isPortraitPhone() ? 0.9 : 0.6);
     const d = dockState();
     const docked = d.open ? fitIn(visibleArea(false, d), 0.08) * 0.9 : Infinity;
-    cam.minScale = Math.min(base, docked);
+    // ...and, with Earth around the map, far enough to see every edition at once.
+    const earth = around ? fitIn(visibleArea(false, false), 0.03, around.whole) * 0.6 : Infinity;
+    cam.minScale = Math.min(base, docked, earth);
   }
   // Centre and scale of the home view.
   function homeView() {
     const fs = fitScale();
-    const s = isPortraitPhone() ? fs * PORTRAIT_ZOOM : fs;
     const a = visibleArea(false, false);
-    const cx = (landBox.x0 + landBox.x1) / 2, cy = (landBox.y0 + landBox.y1) / 2;
+    const hs = HOME_CROP_NORTH ? fitIn(a, 0.1, homeBox) : fs;
+    const s = isPortraitPhone() ? hs * PORTRAIT_ZOOM : hs;
+    const cx = (landBox.x0 + landBox.x1) / 2;
+    let cy = (landBox.y0 + landBox.y1) / 2;
+    // Land taller than the frame (the home crop): keep its south in view and leave out only as much of its north.
+    const frameH = (a.y1 - a.y0 - 2 * HOME_PAD_Y) / s;
+    if (HOME_CROP_NORTH && landBox.y1 - landBox.y0 > frameH) cy = landBox.y1 - frameH / 2;
     // Put the land's centre in the middle of the visible area, not of the whole canvas.
     return { x: cx - ((a.x0 + a.x1) / 2 - cam.w / 2) / s, y: cy - ((a.y0 + a.y1) / 2 - cam.h / 2) / s, s, fs };
   }
@@ -347,7 +468,10 @@ async function main() {
   }
 
   function resize() {
+    fitMenu(picker); // its font is smaller on a phone-sized window
     dpr = window.devicePixelRatio || 1;
+    if (coarsePointer()) dpr = Math.min(dpr, MAX_TOUCH_DPR);
+    topbarH = document.getElementById("topbar")?.offsetHeight || TOPBAR_H;
     const cw = Math.max(1, innerWidth), ch = Math.max(1, innerHeight);
     canvas.width = Math.round(cw * dpr);
     canvas.height = Math.round(ch * dpr);
@@ -363,6 +487,7 @@ async function main() {
     userMoved = true;
     dockFramed = false;
     hideTooltip();
+    tapCard.hide();
     url.schedule();
   }
 
@@ -419,11 +544,11 @@ async function main() {
     const d = docks === true ? dockState() : docks || NO_DOCKS;
     if (isMobile()) {
       const sheet = panelOpen || d.open;
-      return { x0: 0, y0: TOPBAR_H, x1: cam.w, y1: sheet ? cam.h * 0.45 : cam.h - 56 };
+      return { x0: 0, y0: topbarH, x1: cam.w, y1: sheet ? cam.h * 0.45 : cam.h - 56 };
     }
     const dl = d.l, dr = d.r;
     const x1 = cam.w - dr - (panelOpen && cam.w > 760 ? PANEL_W : 0);
-    return { x0: Math.min(dl, x1 - 100), y0: TOPBAR_H, x1, y1: cam.h };
+    return { x0: Math.min(dl, x1 - 100), y0: topbarH, x1, y1: cam.h - (docks === false ? HOME_DOCK_BAND : 0) };
   }
 
   // Fly so that world point (x, y) lands in the middle of the visible area at scale s.
@@ -505,6 +630,7 @@ async function main() {
 
   function setLens(lens) {
     const changed = lens !== state.lens;
+    tapCard.hide();
     state.lens = lens;
     state.band = null;
     applyLens(w, lens, null);
@@ -533,7 +659,7 @@ async function main() {
   const stateName = (idx) => states?.[idx]?.name || w.raw.states[idx]?.name || "State";
 
   function describeCanvas() {
-    const parts = ["Hex map of the contiguous United States", state.lens ? `coloured by the ${state.lens.name} lens` : "showing terrain"];
+    const parts = [edition.map_label || `Hex map of ${edition.name}`, state.lens ? `coloured by the ${state.lens.name} lens` : "showing terrain"];
     if (state.selectedCity) parts.push(`${state.selectedCity.name} selected`);
     else if (state.selectedState != null) parts.push(`${stateName(state.selectedState)} selected`);
     canvas.setAttribute("aria-label", parts.join(", "));
@@ -579,6 +705,7 @@ async function main() {
   let lastSelSig = "";
   function afterSelect() {
     hideTooltip();
+    tapCard.hide();
     describeCanvas();
     requestDraw();
     url.schedule();
@@ -595,7 +722,7 @@ async function main() {
 
   // --- URL state -------------------------------------------------------------------------------------------------
   // #state= accepts a FIPS code ("48", "6"), a postal code ("TX", "tx") or a name ("Texas"). Links keep the form
-  // they were opened with; the app itself writes FIPS.
+  // they were opened with. New links prefer the published code, then the postal abbreviation.
   function stateFromHash(ref) {
     const t = String(ref ?? "").trim();
     if (!t) return -1;
@@ -612,7 +739,7 @@ async function main() {
     read() {
       const sel = state.selectedCity ? { city: state.selectedCity.id }
         : state.selectedState != null ? {
-          state: stateHashRef && stateHashRef.idx === state.selectedState ? stateHashRef.raw : w.raw.states[state.selectedState]?.fips,
+          state: stateHashRef && stateHashRef.idx === state.selectedState ? stateHashRef.raw : (w.raw.states[state.selectedState]?.fips ?? w.raw.states[state.selectedState]?.abbr),
         } : {};
       return {
         lens: state.lens?.id || null,
@@ -629,22 +756,34 @@ async function main() {
       const city = p.city ? cities.find((c) => c.id === p.city) : null;
       const sIdx = p.state ? stateFromHash(p.state) : -1;
       stateHashRef = sIdx >= 0 ? { idx: sIdx, raw: p.state } : null;
+      // A view handed over by another edition's page (farUrl): its zoom, in this map's css px per km. Handed over
+      // from far out, where it shows this country small, the page opens as a plain link to the place does instead:
+      // on the place, beside its panel, not on half the world with the place under the panel.
+      const handed = initial && p.at ? handedScale() : null;
+      const at = handed != null && handed < fitScale() * FAR_OUT ? null : p.at;
       if (city) {
-        if (city !== state.selectedCity) selectCity(city, { fly: !p.at });
+        if (city !== state.selectedCity) selectCity(city, { fly: !at });
       } else if (sIdx >= 0) {
-        if (sIdx !== state.selectedState) selectState(sIdx, { fly: !p.at });
+        if (sIdx !== state.selectedState) selectState(sIdx, { fly: !at });
       } else if (state.selectedCity || state.selectedState != null) clearSelection();
-      if (p.at) {
-        const [x, y, z] = p.at;
-        const s = cam.clampScale(fitScale() * 2 ** z);
+      if (at) {
+        const [x, y, z] = at;
+        const scale = handed ?? fitScale() * 2 ** z;
         if (initial) {
           cam.stop();
           cam.x = x;
           cam.y = y;
-          cam.scale = s;
+          // A saved Earth view may be wider than this edition. Its zoom limit arrives with the charts.
+          cam.scale = earthState === "loading" ? Math.min(cam.maxScale, Math.max(1e-4, scale)) : cam.clampScale(scale);
           cam.clamp();
-        } else cam.flyTo(x, y, s, 650);
+        } else cam.flyTo(x, y, scale, 650);
         userMoved = true;
+        // From there, a city handed over comes to the middle of the map beside its panel, as a click on one of this
+        // map's own cities brings it; on a phone so does a region, which the bottom sheet would hide.
+        if (handed != null) {
+          if (city) focusCity(city);
+          else if (sIdx >= 0 && isMobile()) focusState(sIdx);
+        }
       } else if (!initial && !city && sIdx < 0) {
         const h = homeView();
         cam.flyTo(h.x, h.y, h.s, 650);
@@ -653,6 +792,15 @@ async function main() {
       requestDraw();
     },
   });
+
+  // px = css px per km: the zoom of a view handed over by another edition's page (farUrl below), whose own zoom
+  // levels are relative to another map's fit. apply() reads it once, on arrival; the address then drops it, in the
+  // same history entry, so that one Back returns to the page it came from.
+  url.register("px", { get: () => null, set() {}, transient: true });
+  function handedScale() {
+    const s = Number(url.value("px"));
+    return s > 0 && Number.isFinite(s) ? s : null;
+  }
 
   // --- top bar, search, share, help ------------------------------------------------------------------------------
   const setBtn = (id, html) => {
@@ -671,10 +819,12 @@ async function main() {
     cities,
     states: w.raw.states.map((s, i) => ({ name: states?.[i]?.name || s.name, abbr: s.abbr, population: states?.[i]?.population })),
     onPick(r) {
-      if (r.kind === "city") selectCity(r.city, { fly: true });
+      if (r.kind === "far") location.assign(r.url); // a place of another edition: its own page
+      else if (r.kind === "city") selectCity(r.city, { fly: true });
       else selectState(r.index, { fly: true });
     },
   });
+  initMobile({ app });
 
   const toastEl = document.getElementById("toast");
   let toastTimer = 0;
@@ -720,7 +870,7 @@ async function main() {
     };
     snap.x = inside(cx, fw, world.width);
     snap.y = inside(cy - 14 / snap.scale, fh, world.height); // nudged up: banners stand above their cities
-    const shot = { ...state, hoverCell: -1 };
+    const shot = { ...state, hoverCell: -1, bannerBounds: null }; // the image has no docks: its plates use all of it
     const c = target.getContext("2d");
     c.fillStyle = OCEAN_BG;
     c.fillRect(0, 0, W, H);
@@ -774,6 +924,7 @@ async function main() {
 
   const shareInfo = () => ({
     renderMap: renderShareMap,
+    countryName: edition.name,
     lens: state.lens,
     formatValue: (lens, t) => formatLensValue(lens, lensValueAt(lens, t)),
     selection: state.selectedCity ? { kind: "city", name: state.selectedCity.name }
@@ -783,10 +934,16 @@ async function main() {
   const share = initShare({
     button: document.getElementById("btn-share"),
     getInfo: shareInfo,
-    beforeCopy: () => url.flush(),
+    getLink: () => {
+      url.flush();
+      const city = state.selectedCity;
+      const lens = state.lens;
+      const card = city ? ["city", city.id] : lensById.has(lens?.id) ? ["lens", lens.id] : null;
+      return shareLink(EDITION_ID, card);
+    },
     fileName: () => {
       const sel = shareInfo().selection;
-      return `united-states-${state.lens?.id || "terrain"}${sel ? "-" + slug(sel.name) : ""}.png`;
+      return `${slug(edition.name)}-${state.lens?.id || "terrain"}${sel ? "-" + slug(sel.name) : ""}.png`;
     },
     onToast: toast,
   });
@@ -914,19 +1071,137 @@ async function main() {
     }
   }
   const pointers = new Map(); // pointerId -> {x, y}
-  let drag = null; // {moved}
+  let drag = null; // {moved, x0, y0, panning, catches}
   let pinch = null; // {dist, cx, cy}
   let lastTap = null; // {t, x, y}
   let pendingTap = 0;
+  // Fingers wobble: a touch or pen press stays a tap until it strays TOUCH_SLOP css px from where it went down (a
+  // mouse until it has moved 4 px). The recent positions of a touch drag give its speed when released (a flick).
+  const TOUCH_SLOP = 10;
+  let flick = []; // [t ms, x, y] of the dragging finger, the last FLICK_MS or so
+  const FLICK_MS = 100;
+  function flickVelocity(t) {
+    const last = flick.at(-1);
+    // A finger that stopped before lifting does not fling.
+    if (!last || t - last[0] > 60) return null;
+    // The oldest sample in the window, or failing that (a slow frame coalesced the moves) the one before the last.
+    let first = flick.find((f) => last[0] - f[0] <= FLICK_MS);
+    if (first === last && flick.length > 1) first = flick.at(-2);
+    const dt = (last[0] - first[0]) / 1000;
+    if (!(dt >= 0.008 && dt <= 0.2)) return null;
+    return { vx: (last[1] - first[1]) / dt, vy: (last[2] - first[2]) / dt };
+  }
+
+  // --- beyond this edition's land: the other editions, and the countries without one (earth/around.js) ------------
+  const farPlate = (mx, my) => farHits.find((h) => mx >= h.x && mx <= h.x + h.w && my >= h.y && my <= h.y + h.h)?.city;
+  /** How much of this edition's own name shows across its land at scale `s` (paint()'s ownName): only well out. */
+  function ownNameShown(s) {
+    return 1 - Math.min(1, Math.max(0, (s / fitScale() - FAR_OUT) / 0.15));
+  }
+  /**
+   * What of Earth is under a screen point: another edition's city plate or, far out, an edition's name (this
+   * edition's own is {kind: "own"}); else, where this edition has no land of its own, around.pick()'s hit; or null.
+   */
+  function farAt(mx, my) {
+    if (!around || modes.mode) return null;
+    const plate = farPlate(mx, my);
+    if (plate) {
+      return {
+        kind: "edition", edition: plate.edition, chart: plate.chart, cell: plate.cell, owner: plate.chart.w.raw.owner[plate.cell],
+        region: plate.chart.w.raw.states[plate.chart.w.raw.owner[plate.cell]] || null, city: plate,
+      };
+    }
+    const named = around.nameAt(mx, my, cam, ownNameShown(cam.scale));
+    if (named) {
+      return { kind: named === around.scene.current ? "own" : "edition", edition: named, chart: named.chart, cell: -1, owner: -1, region: null, city: null };
+    }
+    const cell = cellAt(mx, my);
+    if (cell >= 0 && w.raw.owner[cell] >= 0) return null;
+    return around.pick(...cam.toWorld(mx, my));
+  }
+  const sameFar = (a, b) => (a?.kind ?? null) === (b?.kind ?? null) && a?.edition === b?.edition && a?.cell === b?.cell
+    && a?.city === b?.city && a?.land?.id === b?.land?.id;
+  function setFarHover(hit) {
+    if (sameFar(hit, farHover)) return;
+    farHover = hit;
+    requestDraw();
+  }
+  /** The tooltip's lines for a far hit; `hint`: what a click does (left out of a card that has a button for it). */
+  function farTip(hit, hint = true) {
+    // An edition's flag, as the map menu shows it (the United States' emblem is a star, which a plate uses for a capital).
+    const ed = hit.edition, flag = ed ? editionIcon(ed) : "", emblem = flag ? `${esc(flag)} ` : "";
+    if (hit.kind === "own") {
+      return `<b>${emblem}${esc(ed.name)}</b><br><span class="muted">The map you are on</span>`
+        + (hint ? `<br><span class="muted">Click to go back to it</span>` : "");
+    }
+    if (hit.kind === "edition" && !hit.city && !hit.region) {
+      return `<b>${emblem}${esc(ed.name)}</b><br><span class="muted">EarthCiv edition</span>`
+        + (hint ? `<br><span class="muted">Click to open it</span>` : "");
+    }
+    if (hit.kind === "land") {
+      // A part of an edition's country that its map leaves out (Alaska, on the United States' or any other page).
+      const mine = ed?.id === EDITION_ID;
+      return `<b>${esc(hit.land.name)}</b><br><span class="muted">${mine ? "Beyond this edition's map" : ed ? `Beyond the ${esc(ed.name)} edition's map` : "No EarthCiv edition yet"}</span>`
+        + (hint && !mine ? `<br><span class="muted">Click for ${ed ? "that edition" : "its maps"}</span>` : "");
+    }
+    const c = hit.city;
+    const head = c ? `<b>${esc(c.name)}</b>${c.population ? ` · ${popShort(c.population)}${ed.year ? ` (${ed.year})` : ""}` : ""}`
+      : `<b>${esc(hit.region?.name || ed.name)}</b>`;
+    const where = c ? [hit.region?.name, ed.name].filter(Boolean).join(", ") : `${ed.terms?.region?.one || "Region"} of ${ed.the || ed.name}`;
+    return `${head}<br><span class="muted">${emblem}${esc(where)}</span>`
+      + (hint ? `<br><span class="muted">Click to open ${esc(c ? c.name : hit.region?.name || ed.name)} in the ${esc(ed.name)} edition</span>` : "");
+  }
+  /** The address of another edition's page that shows the place under (mx, my) where it is on screen now. */
+  function farUrl(hit, mx, my) {
+    const target = new URL(editionUrl(hit.edition.id, DEFAULT_EDITION));
+    if (hit.kind === "edition" && hit.cell >= 0) {
+      const a = around.arrival(hit, mx, my, cam);
+      const region = hit.region?.abbr || hit.region?.fips || null;
+      target.hash = formatHash({ city: hit.city?.id ?? null, state: hit.city ? null : region, at: a ? [a.x, a.y, 0] : null })
+        + (a ? `&px=${a.s.toPrecision(5)}` : "");
+    }
+    return target.href;
+  }
+  /** Make another edition the page's own, at the place clicked; or show where a country without an edition has maps. */
+  function openFar(hit, mx, my) {
+    if (hit.kind === "edition" || (hit.edition && hit.edition.id !== EDITION_ID)) {
+      // Leaving: the link of this view is written first, so that Back returns to it.
+      url.flush();
+      location.assign(farUrl(hit, mx, my));
+      return;
+    }
+    showFarCard(hit, mx, my);
+  }
+  /** The card for a far hit: on a touch screen for any (a tap must not leave the page by accident), with a mouse
+   *  for a country without an edition, whose maps are on the world map. */
+  function showFarCard(hit, mx, my) {
+    const name = hit.kind === "land" ? hit.land.name : hit.city?.name || hit.region?.name || hit.edition.name;
+    const open = hit.kind === "edition" && !hit.city && !hit.region ? { label: `Open the ${name} edition`, run: () => openFar(hit, mx, my) }
+      : hit.kind === "edition" ? { label: `Open ${name} in the ${hit.edition.name} edition`, run: () => openFar(hit, mx, my) }
+      : hit.edition?.id === EDITION_ID ? null // this edition's own country, beyond its map: nowhere to go
+        : hit.edition ? { label: `Open the ${hit.edition.name} edition`, run: () => openFar(hit, mx, my) }
+          : { label: `See ${name} on the world map`, run: () => location.assign(worldUrl(hit.land.id)) };
+    hideTooltip();
+    setFarHover(hit);
+    tapCard.show(farTip(hit, false), { open });
+  }
 
   function hover(mx, my) {
     const city = hitCity(mx, my);
-    const cell = cellAt(mx, my);
+    const lh = city ? null : hitLayer(mx, my);
+    // Another edition's land, or a country without one: only where nothing of this edition's own is under the pointer.
+    const far = city || lh ? null : farAt(mx, my);
+    const cell = far ? -1 : cellAt(mx, my);
+    setFarHover(far);
     if (cell !== state.hoverCell) {
       state.hoverCell = cell;
       requestDraw();
     }
-    const lh = city ? null : hitLayer(mx, my);
+    if (far) {
+      showHtmlTooltip(mx, my, farTip(far));
+      if (events.has("hover")) emitHover(-1, null, null, mx, my);
+      return;
+    }
     let tip = null;
     if (lh && typeof lh.layer.tooltip === "function") {
       try {
@@ -942,13 +1217,45 @@ async function main() {
     if (events.has("hover")) emitHover(cell, city || w.cityByCell.get(cell) || null, hitResource(mx, my), mx, my, lh);
   }
 
+  // A tap on a touch screen: the hover tooltip's content for that point, in the tap card, with a button to open the
+  // city or the state (unless it is open already).
+  function showTapCard(mx, my, cell, lh, city, owner) {
+    let tip = null;
+    if (lh && typeof lh.layer.tooltip === "function") {
+      try {
+        tip = lh.layer.tooltip(lh.item);
+      } catch (err) {
+        layerError(lh.layer, "tooltip", err);
+      }
+    }
+    if (tip != null && tip !== "") showHtmlTooltip(mx, my, tip);
+    else if (cell >= 0) showCellTooltip(mx, my, w, cell, state.lens, state.showResources);
+    else return tapCard.hide();
+    const html = document.getElementById("tooltip").innerHTML;
+    hideTooltip();
+    state.hoverCell = cell;
+    requestDraw();
+    const open = city ? { label: `Open ${city.name}`, run: () => selectCity(city) }
+      : owner >= 0 && owner !== state.selectedState ? { label: `Open ${stateName(owner)}`, run: () => selectState(owner, { fly: isMobile() }) }
+        : null;
+    tapCard.show(html, { open, key: state.lens && !tip ? `${state.lens.name}:` : null });
+  }
+  events.on("mode", () => tapCard.hide());
+
   canvas.addEventListener("pointerdown", (e) => {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
+    // A tap that catches the map while it still visibly glides only stops it; in the slow tail it is a tap.
+    const gliding = !!cam.glide && Math.hypot(cam.glide.vx, cam.glide.vy) > 150;
     cam.stop();
-    if (pointers.size === 1) drag = { moved: 0 };
-    else if (pointers.size === 2) {
-      drag = { moved: 99 }; // a two-finger gesture is never a tap
+    // Touching the map ends a search in progress (phones show the search field over the top bar while it has focus).
+    if (document.activeElement?.id === "search-input") document.activeElement.blur();
+    if (pointers.size === 1) {
+      drag = { moved: 0, x0: e.clientX, y0: e.clientY, panning: false, catches: gliding };
+      flick = [];
+    } else if (pointers.size === 2) {
+      drag = { moved: 99, panning: true }; // a two-finger gesture is never a tap
+      flick = [];
       const [a, b] = [...pointers.values()];
       pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
       hideTooltip();
@@ -960,7 +1267,7 @@ async function main() {
       if (e.pointerType === "mouse") hover(e.clientX, e.clientY);
       return;
     }
-    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    let dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX;
     p.y = e.clientY;
     if (pinch && pointers.size >= 2) {
@@ -977,21 +1284,44 @@ async function main() {
     }
     if (drag) {
       drag.moved += Math.abs(dx) + Math.abs(dy);
-      if (drag.moved > 4) {
+      if (!drag.panning) {
+        const touch = e.pointerType !== "mouse";
+        if (touch ? Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) <= TOUCH_SLOP : drag.moved <= 4) return;
+        drag.panning = true;
         canvas.classList.add("dragging");
-        cam.panBy(dx, dy);
-        moved();
-        requestDraw();
+        // A finger that just left the slop circle takes the map along from where it went down.
+        if (touch && drag.x0 != null) {
+          dx = e.clientX - drag.x0;
+          dy = e.clientY - drag.y0;
+        }
       }
+      cam.panBy(dx, dy);
+      if (e.pointerType !== "mouse" && pointers.size === 1) {
+        // The browser may have merged several finger positions into this event: their own times give a truer speed.
+        const all = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
+        for (const c of all.length ? all : [e]) flick.push([c.timeStamp, c.clientX, c.clientY]);
+        while (flick.length > 2 && e.timeStamp - flick[0][0] > FLICK_MS * 2) flick.shift();
+      }
+      moved();
+      requestDraw();
     }
   });
   canvas.addEventListener("pointerup", (e) => {
     pointers.delete(e.pointerId);
-    if (pointers.size < 2) pinch = null;
+    if (pointers.size < 2 && pinch) {
+      pinch = null;
+      flick = []; // the finger left on the screen starts a fresh drag
+    }
     if (gestureZoom && pointers.size < 2) { gestureZoom = false; requestDraw(); } // render the settled zoom
     if (pointers.size > 0) return;
     canvas.classList.remove("dragging");
-    const wasTap = drag && drag.moved <= 4;
+    const wasTap = drag && !drag.panning && !drag.catches;
+    // A touch drag released while still moving lets the map glide on.
+    if (drag?.panning && e.pointerType !== "mouse") {
+      const v = flickVelocity(e.timeStamp);
+      if (v && cam.glideFrom(v.vx, v.vy)) requestDraw();
+    }
+    flick = [];
     drag = null;
     if (!wasTap) return;
     const mx = e.clientX, my = e.clientY;
@@ -1013,6 +1343,8 @@ async function main() {
     const city = banner || w.cityByCell.get(cell);
     const owner = cell >= 0 ? w.raw.owner[cell] : -1;
     const resource = hitResource(mx, my);
+    // Another edition's land, or a country without one: only where nothing of this edition's own is under the point.
+    const far = banner || lh || resource ? null : farAt(mx, my);
     clearTimeout(pendingTap);
     pendingTap = setTimeout(() => {
       // Extensions (e.g. a mode) may take the click: a "mapclick" handler that returns true consumes it.
@@ -1034,6 +1366,31 @@ async function main() {
       if (!modes.mode && layerClick()) return;
       if (events.emit("mapclick", ev)) return;
       if (modes.mode && layerClick()) return;
+      if (far) {
+        // This edition's own name, far out: back to its map.
+        if (far.kind === "own") {
+          tapCard.hide();
+          setFarHover(null);
+          app.home();
+          url.schedule();
+          return;
+        }
+        // Another edition's land opens that edition's page where the map is. A finger first gets a card that says
+        // so, as does any click on a country without an edition.
+        if (e.pointerType !== "mouse" || far.kind === "land") showFarCard(far, mx, my);
+        else openFar(far, mx, my);
+        return;
+      }
+      // Touch screens have no hover: a tap shows what the hover tooltip would, in a card (ui/tapCard.js). With a lens
+      // on, tapping land reads it (a city's banner still opens the city). Otherwise the first tap on a state opens
+      // it as before, and later taps inside it show what is there (a hex, a port, an airport), as does a tap on a
+      // site off the land.
+      if (e.pointerType !== "mouse" && !banner && (state.lens ? owner >= 0 || resource || lh
+        : !city && ((owner >= 0 && owner === state.selectedState) || (owner < 0 && (resource || lh))))) {
+        showTapCard(mx, my, cell, lh, city, owner);
+        return;
+      }
+      tapCard.hide();
       if (city) selectCity(city);
       else if (owner >= 0) {
         // On phones the bottom sheet would hide the state, so bring it into the visible part of the map.
@@ -1053,6 +1410,7 @@ async function main() {
   canvas.addEventListener("pointerleave", () => {
     if (pointers.size) return;
     state.hoverCell = -1;
+    if (!tapCard.shown) setFarHover(null);
     hideTooltip();
     requestDraw();
     if (events.has("hover")) emitHover(-1, null, null);
@@ -1123,6 +1481,7 @@ async function main() {
       const step = e.shiftKey ? -1 : 1;
       setLens(all[(all.indexOf(state.lens) + step + all.length) % all.length]);
     } else if (k === "r" && w.resources) resBtn?.click();
+    else if (k === "e") showEarth();
   });
   window.addEventListener("keyup", (e) => {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -1131,6 +1490,70 @@ async function main() {
   window.addEventListener("blur", () => { held.clear(); updatePan(); });
   window.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", () => !document.hidden && resize());
+
+  // --- Earth around this map ---------------------------------------------------------------------------------------
+  /** Fly out until every edition is in view, on a phone too. False while Earth has not loaded (or there is none). */
+  function showEarth(ms = 900) {
+    if (!around) return false;
+    const b = around.whole;
+    fitBounds(b.x0, b.y0, b.x1, b.y1, { padLeft: 28, padRight: 28, padTop: 20, padBottom: isMobile() ? 20 : 34, ms });
+    return true;
+  }
+  async function loadEarth() {
+    let a = null;
+    try {
+      const { loadAround } = await import("./earth/around.js");
+      a = await loadAround({ editionId: EDITION_ID, dataUrl: DATA_URL, world, w });
+    } catch (err) {
+      // No Earth here: the map ends where it always did.
+      console.warn("Earth is not drawn around this map:", err.message || err);
+      earthState = "none";
+      cam.bounds = { x0: 0, y0: 0, x1: world.width, y1: world.height };
+      cam.scale = cam.clampScale(cam.scale);
+      cam.clamp();
+      requestDraw();
+      return;
+    }
+    around = a;
+    earthState = "ready";
+    cam.bounds = a.bounds;
+    updateMinScale();
+    cam.scale = cam.clampScale(cam.scale);
+    cam.clamp();
+    const mini = document.createElement("canvas");
+    mini.id = "minimap-earth";
+    mini.hidden = true;
+    mini.setAttribute("role", "img");
+    mini.setAttribute("aria-label", "Minimap of the world: click to jump");
+    minimapEl.after(mini);
+    earthMinimap = a.minimap(mini, cam, (x, y) => {
+      userMoved = true;
+      cam.centerOn(x, y);
+      requestDraw();
+      url.schedule();
+    }, coloursSig);
+    earthMinimap.canvas = mini;
+    // Places of the other editions in the search box: each opens on its own edition's page.
+    search.add?.([
+      ...a.others.flatMap((ed) => ed.cities.map((c) => ({
+        name: c.name, full: c.full, population: c.population, emblem: ed.emblem,
+        sub: [ed.name, c.full !== c.name ? c.full : ""].filter(Boolean).join(" · "),
+        url: (() => { const t = new URL(editionUrl(ed.id, DEFAULT_EDITION)); t.hash = formatHash({ city: c.id }); return t.href; })(),
+      }))),
+      ...a.others.flatMap((ed) => {
+        const [lo, count] = ed.regions;
+        return ed.chart.w.raw.states.slice(lo, lo + count).map((r) => ({
+          name: r.name, full: r.abbr, abbr: r.abbr, emblem: ed.emblem, region: true,
+          sub: `${ed.terms?.region?.one || "Region"} of ${ed.the || ed.name}`,
+          url: (() => { const t = new URL(editionUrl(ed.id, DEFAULT_EDITION)); t.hash = formatHash({ state: r.abbr || r.fips || r.name }); return t.href; })(),
+        }));
+      }),
+    ]);
+    requestDraw();
+    events.emit("earth", a);
+    // Opened at Earth's own address with no view named: out to the whole map, from this edition's home view.
+    if (ON_EARTH && !userMoved) showEarth(1100);
+  }
 
   // --- extension API ---------------------------------------------------------------------------------------------
   // The `app` object handed to ext/*/install(app) and exposed as window.__app. See the README of this API in
@@ -1224,6 +1647,9 @@ async function main() {
     flyTo(x, y, scale = cam.scale, ms = 750) { flyToVisible(x, y, scale, ms); },
     fitBounds,
     home() { const h = homeView(); cam.flyTo(h.x, h.y, h.s, 750); userMoved = false; requestDraw(); },
+    // Earth around this edition's map: showEarth() flies out to every edition at once, and says whether it could
+    // (not before Earth has loaded, the "earth" event). `earth` below is earth/around.js's object, or null.
+    showEarth,
     visibleArea: () => visibleArea(),
     isMobile,
     // hit testing (screen css px)
@@ -1249,6 +1675,8 @@ async function main() {
   });
   Object.defineProperties(app, {
     mode: { get: () => modes.mode, enumerable: true }, // name of the active mode or null
+    earth: { get: () => around, enumerable: true }, // Earth around this map, once it has loaded; null where there is none
+    earthState: { get: () => earthState, enumerable: true }, // "loading", then "ready" or "none"
     modeParams: { get: () => modes.modeParams, enumerable: true },
   });
   window.__app = app;
@@ -1268,6 +1696,8 @@ async function main() {
   setTimeout(kickEager, 400);
   // Extensions load after the first frame is on its way; a missing extension folder is fine.
   installExtensions(app);
+  // Earth comes after this edition's own map is on screen, and the page works without it.
+  loadEarth();
 }
 
 main().catch((err) => {
@@ -1275,5 +1705,5 @@ main().catch((err) => {
   const el = document.getElementById("loading");
   if (!el) return;
   el.classList.add("error");
-  el.textContent = `Could not load the map data (${err.message}). Run "uv run python -m pipeline all" and serve web/ over HTTP.`;
+  el.textContent = `Could not load the map data (${err.message}). ${txt("load.error_hint")}`;
 });
