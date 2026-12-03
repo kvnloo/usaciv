@@ -119,10 +119,14 @@ class PlanningTest(unittest.TestCase):
             os.utime(f, (time.time() - 200, time.time() - 200))
         self.assertEqual(self._build(), ["a", "b", "c", "cat"])
         # Fast consecutive writes can share an mtime; model an unambiguously fresh chain.
-        for age, out in enumerate(("_a", "a.json", "_b", "c.json"), start=-20):
-            self._touch(cli.output_path(out), age)
+        def set_ordered_output_times():
+            for age, out in enumerate(("_a", "a.json", "_b", "c.json"), start=-20):
+                self._touch(cli.output_path(out), age)
+
+        set_ordered_output_times()
         self.assertEqual(self._build(), ["cat"], "up to date; RUN_LAST always runs")
         self.assertEqual(self._build(force=True), ["a", "b", "c", "cat"])
+        set_ordered_output_times()
 
         self._touch(cli.output_path("src2"), +50)  # newer input for c only
         self.assertEqual(self._build(), ["c", "cat"])
